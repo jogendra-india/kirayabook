@@ -1,0 +1,136 @@
+package com.kirayabook.app.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.store: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+/**
+ * Owner profile and simple flags. The spec's single-row OwnerProfile table lives here in
+ * DataStore instead, because nothing else joins to it (see README).
+ */
+data class Settings(
+    val languageChosen: Boolean = false,
+    /** "en" or "hi". Mirrors the per-app locale so background work can use the right language. */
+    val lang: String = "",
+    val ownerName: String = "",
+    val ownerPhone: String = "",
+    val ownerAddress: String = "",
+    val pan: String = "",
+    val upiVpa: String = "",
+    val upiPayee: String = "",
+    val upiAsked: Boolean = false,
+    val receiptPrefix: String = "KB",
+    /** Minutes after midnight for the morning summary, default 9:00. */
+    val notifyMinutes: Int = 9 * 60,
+    val notifyOn: Boolean = true,
+    val notifAsked: Boolean = false,
+    val lockOn: Boolean = false,
+    val chimeOn: Boolean = false,
+    val lastExportAt: Long = 0,
+    val backupCardDismissedMonth: Int = 0,
+    val currentPropertyId: String = "",
+    /** "propertyId:yyyyMM" keys whose celebration has played (AC-32). */
+    val celebrated: Set<String> = emptySet(),
+    /** One-time cards already shown ("first_receipt", "wa_tip", ...). */
+    val seenTips: Set<String> = emptySet(),
+    val reminderEn: String = "",
+    val reminderHi: String = "",
+) {
+    val isHindi: Boolean get() = lang == "hi"
+    val hasUpi: Boolean get() = upiVpa.isNotBlank()
+}
+
+class SettingsStore(private val context: Context) {
+    private object K {
+        val languageChosen = booleanPreferencesKey("language_chosen")
+        val lang = stringPreferencesKey("lang")
+        val ownerName = stringPreferencesKey("owner_name")
+        val ownerPhone = stringPreferencesKey("owner_phone")
+        val ownerAddress = stringPreferencesKey("owner_address")
+        val pan = stringPreferencesKey("pan")
+        val upiVpa = stringPreferencesKey("upi_vpa")
+        val upiPayee = stringPreferencesKey("upi_payee")
+        val upiAsked = booleanPreferencesKey("upi_asked")
+        val receiptPrefix = stringPreferencesKey("receipt_prefix")
+        val notifyMinutes = intPreferencesKey("notify_minutes")
+        val notifyOn = booleanPreferencesKey("notify_on")
+        val notifAsked = booleanPreferencesKey("notif_asked")
+        val lockOn = booleanPreferencesKey("lock_on")
+        val chimeOn = booleanPreferencesKey("chime_on")
+        val lastExportAt = longPreferencesKey("last_export_at")
+        val backupCardDismissedMonth = intPreferencesKey("backup_card_month")
+        val currentPropertyId = stringPreferencesKey("current_property")
+        val celebrated = stringSetPreferencesKey("celebrated")
+        val seenTips = stringSetPreferencesKey("seen_tips")
+        val reminderEn = stringPreferencesKey("reminder_en")
+        val reminderHi = stringPreferencesKey("reminder_hi")
+    }
+
+    val flow: Flow<Settings> = context.store.data.map { p ->
+        Settings(
+            languageChosen = p[K.languageChosen] ?: false,
+            lang = p[K.lang] ?: "",
+            ownerName = p[K.ownerName] ?: "",
+            ownerPhone = p[K.ownerPhone] ?: "",
+            ownerAddress = p[K.ownerAddress] ?: "",
+            pan = p[K.pan] ?: "",
+            upiVpa = p[K.upiVpa] ?: "",
+            upiPayee = p[K.upiPayee] ?: "",
+            upiAsked = p[K.upiAsked] ?: false,
+            receiptPrefix = p[K.receiptPrefix] ?: "KB",
+            notifyMinutes = p[K.notifyMinutes] ?: (9 * 60),
+            notifyOn = p[K.notifyOn] ?: true,
+            notifAsked = p[K.notifAsked] ?: false,
+            lockOn = p[K.lockOn] ?: false,
+            chimeOn = p[K.chimeOn] ?: false,
+            lastExportAt = p[K.lastExportAt] ?: 0,
+            backupCardDismissedMonth = p[K.backupCardDismissedMonth] ?: 0,
+            currentPropertyId = p[K.currentPropertyId] ?: "",
+            celebrated = p[K.celebrated] ?: emptySet(),
+            seenTips = p[K.seenTips] ?: emptySet(),
+            reminderEn = p[K.reminderEn] ?: "",
+            reminderHi = p[K.reminderHi] ?: "",
+        )
+    }
+
+    suspend fun get(): Settings = flow.first()
+
+    suspend fun setLanguage(lang: String) = context.store.edit { it[K.languageChosen] = true; it[K.lang] = lang }
+    suspend fun setUpi(vpa: String, payee: String) = context.store.edit {
+        it[K.upiVpa] = vpa.trim(); it[K.upiPayee] = payee.trim(); it[K.upiAsked] = true
+    }
+    suspend fun setUpiAsked() = context.store.edit { it[K.upiAsked] = true }
+    suspend fun setOwner(name: String, phone: String, address: String, pan: String) = context.store.edit {
+        it[K.ownerName] = name.trim(); it[K.ownerPhone] = phone.trim(); it[K.ownerAddress] = address.trim(); it[K.pan] = pan.trim().uppercase()
+    }
+    suspend fun setReceiptPrefix(v: String) = context.store.edit { it[K.receiptPrefix] = v.trim().uppercase().ifBlank { "KB" } }
+    suspend fun setNotify(on: Boolean, minutes: Int) = context.store.edit { it[K.notifyOn] = on; it[K.notifyMinutes] = minutes }
+    suspend fun setNotifAsked() = context.store.edit { it[K.notifAsked] = true }
+    suspend fun setLock(on: Boolean) = context.store.edit { it[K.lockOn] = on }
+    suspend fun setChime(on: Boolean) = context.store.edit { it[K.chimeOn] = on }
+    suspend fun setLastExport(at: Long) = context.store.edit { it[K.lastExportAt] = at }
+    suspend fun dismissBackupCard(month: Int) = context.store.edit { it[K.backupCardDismissedMonth] = month }
+    suspend fun setCurrentProperty(id: String) = context.store.edit { it[K.currentPropertyId] = id }
+    suspend fun markCelebrated(key: String) = context.store.edit { it[K.celebrated] = (it[K.celebrated] ?: emptySet()) + key }
+    suspend fun markTip(key: String) = context.store.edit { it[K.seenTips] = (it[K.seenTips] ?: emptySet()) + key }
+    suspend fun setTemplates(en: String, hi: String) = context.store.edit { it[K.reminderEn] = en; it[K.reminderHi] = hi }
+
+    /** "Delete all data" keeps only the language, so the next screen is still readable. */
+    suspend fun clearKeepLanguage() = context.store.edit {
+        val lang = it[K.lang]
+        it.clear()
+        if (lang != null) { it[K.lang] = lang; it[K.languageChosen] = true }
+    }
+}

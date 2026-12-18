@@ -1,0 +1,50 @@
+package com.kirayabook.app
+
+import android.app.Application
+import android.content.Context
+import com.kirayabook.app.data.KirayaDb
+import com.kirayabook.app.data.Repository
+import com.kirayabook.app.data.Settings
+import com.kirayabook.app.data.SettingsStore
+import com.kirayabook.app.data.World
+import com.kirayabook.app.notify.Daily
+import com.kirayabook.app.ui.Nav
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** Manual dependency container: one database, one repository, one settings store. */
+class AppContainer(context: Context, val db: KirayaDb = KirayaDb.build(context)) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val repo = Repository(db)
+    val settingsStore = SettingsStore(context)
+
+    /** Shared live view of all data, so every screen reads the same snapshot. */
+    val world: StateFlow<World?> = repo.snapshot.stateIn(scope, SharingStarted.Eagerly, null)
+    val settings: StateFlow<Settings?> = settingsStore.flow.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Screen stack, kept here so it survives the activity being recreated (language switch). */
+    val nav = Nav()
+}
+
+class KirayaApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+        container.scope.launch {
+            val s = container.settingsStore.get()
+            Daily.createChannel(this@KirayaApp, s.lang)
+            Daily.schedule(this@KirayaApp, s.notifyMinutes)
+            container.repo.refresh()
+        }
+    }
+}
+
+val Context.container: AppContainer get() = (applicationContext as KirayaApp).container
