@@ -26,6 +26,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -408,11 +410,11 @@ fun Stepper(value: Int, onChange: (Int) -> Unit, min: Int, max: Int, label: Stri
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         androidx.compose.material3.FilledTonalIconButton(onClick = { tap(); onChange((value - 1).coerceAtLeast(min)) }, enabled = value > min, modifier = Modifier.size(48.dp)) {
-            Icon(androidx.compose.material.icons.Icons.Filled.Remove, stringResource(R.string.decrease))
+            Icon(Icons.Filled.Remove, stringResource(R.string.decrease))
         }
         Text("$value", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center, modifier = Modifier.width(56.dp))
         androidx.compose.material3.FilledTonalIconButton(onClick = { tap(); onChange((value + 1).coerceAtMost(max)) }, enabled = value < max, modifier = Modifier.size(48.dp)) {
-            Icon(androidx.compose.material.icons.Icons.Filled.Add, stringResource(R.string.increase))
+            Icon(Icons.Filled.Add, stringResource(R.string.increase))
         }
     }
 }
