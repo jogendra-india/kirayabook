@@ -1,5 +1,6 @@
 package com.kirayabook.app.data
 
+import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.kirayabook.rules.Numbering
@@ -17,7 +18,7 @@ import java.time.LocalDate
 
 /** Repository flows on a real (in-memory) Room database. Dummy names and numbers only. */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [34])
+@Config(sdk = [34], application = Application::class)
 class RepositoryTest {
     private lateinit var db: KirayaDb
     private lateinit var repo: Repository
