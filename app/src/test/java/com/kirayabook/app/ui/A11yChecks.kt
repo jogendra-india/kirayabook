@@ -56,10 +56,14 @@ fun clippedTexts(compose: ComposeTestRule): Pair<List<String>, List<String>> {
             val results = mutableListOf<TextLayoutResult>()
             if (action(results) != true) continue
             for (r in results) {
-                // Wider than its box, or more lines than allowed. (Height alone is not used: font
-                // padding makes it read as overflowing for almost every line in tests.)
-                if (!r.didOverflowWidth && !r.multiParagraph.didExceedMaxLines) continue
+                // Cut off means: a line drawn past the right edge of its box, or text left over
+                // after the last allowed line. (The layout's own overflow flags are set for
+                // nearly every text under Robolectric, so they are not used.)
                 val text = r.layoutInput.text.text
+                if (text.isBlank() || r.lineCount == 0) continue
+                val tooWide = (0 until r.lineCount).any { r.getLineRight(it) > r.size.width + 2f }
+                val left = r.getLineEnd(r.lineCount - 1, visibleEnd = true) < text.trimEnd().length
+                if (!tooWide && !left) continue
                 if ((0 until r.lineCount).any { r.isLineEllipsized(it) }) trimmed += text else cut += "\"$text\""
             }
         }
