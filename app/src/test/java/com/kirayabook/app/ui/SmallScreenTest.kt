@@ -50,7 +50,8 @@ class TestKirayaApp : KirayaApp() {
 
 /**
  * Every main screen on a small phone with a large font, in light and dark, English and Hindi.
- * Fails when any text breaks a word across lines (the "R/e/c/e/i/v/e/d" bug from a 5" phone).
+ * Fails when any text is squeezed so a word breaks after a few letters (the "R/e/c/e/i/v/e/d"
+ * bug from a 5" phone).
  * Pictures of each screen go to app/build/screens for a look by eye; CI uploads them.
  */
 @RunWith(AndroidJUnit4::class)
@@ -113,7 +114,11 @@ class SmallScreenTest {
                     val text = r.layoutInput.text.text
                     for (i in 0 until r.lineCount - 1) {
                         val end = r.getLineEnd(i, visibleEnd = false)
-                        if (end in 1 until text.length && isWordChar(text[end - 1]) && isWordChar(text[end])) {
+                        // Android breaks inside a word only when the word is wider than the line.
+                        // A long name doing that at 2x font is fine; a line of a few letters is the
+                        // squeezed-button bug ("R/e/c/e/i/v/e/d").
+                        val lineChars = end - r.getLineStart(i)
+                        if (end in 1 until text.length && isWordChar(text[end - 1]) && isWordChar(text[end]) && lineChars < 7) {
                             out += "\"$text\" breaks after \"${text.substring(0, end)}\""
                             break
                         }
