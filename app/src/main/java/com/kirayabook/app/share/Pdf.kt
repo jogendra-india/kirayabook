@@ -84,12 +84,18 @@ object Pdf {
             }
         }
 
-        /** "Label ........ value" on one line. */
+        /** "Label ........ value" on one line, or label above value when both don't fit. */
         fun row(label: String, value: String, isBold: Boolean = false, size: Float = 11f, color: Int = INK) {
-            ensure(size + 8f)
-            y += size
             val lp = paint(size, isBold, if (isBold) INK else GREY)
             val vp = paint(size, isBold, color)
+            val maxW = width - 2 * margin
+            if (lp.measureText(label) + vp.measureText(value) + 16f > maxW) {
+                text(label, size = size, isBold = isBold, color = if (isBold) INK else GREY, gap = 2f)
+                text(value, size = size, isBold = isBold, color = color, gap = 8f)
+                return
+            }
+            ensure(size + 8f)
+            y += size
             c.drawText(label, margin, y, lp)
             c.drawText(value, width - margin - vp.measureText(value), y, vp)
             y += 8f
@@ -166,7 +172,7 @@ object Pdf {
         val addr = listOf(t.property.address, t.property.city).filter { it.isNotBlank() }.joinToString(", ")
         if (addr.isNotBlank()) w.text(addr, size = 10f, color = GREY)
         w.line()
-        w.row(ctx.getString(R.string.pdf_owner), s.ownerName.ifBlank { "-" }, isBold = true)
+        if (s.ownerName.isNotBlank()) w.row(ctx.getString(R.string.pdf_owner), s.ownerName.trim(), isBold = true)
         if (s.pan.isNotBlank()) w.row(ctx.getString(R.string.pdf_pan), s.pan)
         if (s.ownerAddress.isNotBlank()) w.text(s.ownerAddress, size = 10f, color = GREY)
         w.space(10f)
@@ -197,7 +203,7 @@ object Pdf {
             w.row(ctx.getString(R.string.pdf_refund), Money.format(plan.refund), isBold = true, size = 16f, color = GREEN)
         }
         w.space(12f)
-        w.row(ctx.getString(R.string.pdf_owner), s.ownerName.ifBlank { "-" })
+        if (s.ownerName.isNotBlank()) w.row(ctx.getString(R.string.pdf_owner), s.ownerName.trim())
         w.space(10f)
         w.text(ctx.getString(R.string.pdf_computer_generated), size = 9f, color = GREY)
         val f = File(File(ctx.filesDir, "receipts/${plan.leaving.year}"), "Settlement_${safe(t.name)}_${plan.leaving}.pdf")
@@ -210,7 +216,7 @@ object Pdf {
         val w = Writer(ctx, 595, 842)
         w.header(ctx.getString(R.string.pdf_year_title), fyLabel)
         w.row(ctx.getString(R.string.pdf_property), propertyName)
-        w.row(ctx.getString(R.string.pdf_owner), s.ownerName.ifBlank { "-" })
+        if (s.ownerName.isNotBlank()) w.row(ctx.getString(R.string.pdf_owner), s.ownerName.trim())
         if (s.pan.isNotBlank()) w.row(ctx.getString(R.string.pdf_pan), s.pan)
         w.line()
         val max = months.maxOfOrNull { it.second }?.takeIf { it > 0 } ?: 1L

@@ -172,7 +172,7 @@ fun MoveOutScreen(world: World, s: Settings, id: String) {
                     undo?.show(
                         movedMsg, action = { c.repo.restore(cp) },
                         secondLabel = shareLabel,
-                        onSecond = { scope.launch { Actions.shareSettlement(ctx, t, plan, s, h) } },
+                        onSecond = { undo?.launch { Actions.shareSettlement(ctx, t, plan, s, h) } },
                         millis = 8_000,
                     )
                 }

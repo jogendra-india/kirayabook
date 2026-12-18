@@ -417,6 +417,8 @@ fun PaymentSheet(t: TenancyView, s: Settings, onDismiss: () -> Unit) {
     var date by rememberSaveable { mutableStateOf(today().toString()) }
     var purpose by rememberSaveable { mutableStateOf("DUES") }
     var tried by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val depositPending = (t.tenancy.depositAgreed - t.depositHeld).coerceAtLeast(0)
     val paise = parseAmount(amount)
     val savedMsg = stringResource(R.string.payment_saved)
     val sendLabel = stringResource(R.string.send_receipt)
@@ -433,8 +435,12 @@ fun PaymentSheet(t: TenancyView, s: Settings, onDismiss: () -> Unit) {
             )
             val rent = t.currentRent
             val quick = buildList {
-                if (t.due > 0) add(t.due to stringResource(R.string.full_due, rupees(t.due)))
-                if (rent > 0 && rent != t.due && purpose == "DUES") add(rent to stringResource(R.string.rent_only, rupees(rent)))
+                if (purpose == "DUES") {
+                    if (t.due > 0) add(t.due to stringResource(R.string.full_due, rupees(t.due)))
+                    if (rent > 0 && rent != t.due) add(rent to stringResource(R.string.rent_only, rupees(rent)))
+                } else if (depositPending > 0) {
+                    add(depositPending to stringResource(R.string.deposit_held, rupees(depositPending)))
+                }
             }
             if (quick.isNotEmpty()) ChoiceChips(quick, paise ?: -1L, { amount = amountText(it) })
             ChoiceChips(
@@ -446,7 +452,15 @@ fun PaymentSheet(t: TenancyView, s: Settings, onDismiss: () -> Unit) {
             TextInput(note, { note = it }, stringResource(R.string.note))
             ChoiceChips(
                 listOf("DUES" to stringResource(R.string.type_dues), "DEPOSIT" to stringResource(R.string.type_deposit)),
-                purpose, { purpose = it },
+                purpose,
+                { new ->
+                    if (new != purpose) {
+                        // Switching what the money is for switches the suggested amount too.
+                        if (new == "DEPOSIT" && depositPending > 0 && paise == t.due) amount = amountText(depositPending)
+                        if (new == "DUES" && paise == depositPending && t.due > 0) amount = amountText(t.due)
+                    }
+                    purpose = new
+                },
             )
             if (paise != null && paise > t.due && purpose == "DUES" && t.due >= 0) {
                 Text(
@@ -458,7 +472,8 @@ fun PaymentSheet(t: TenancyView, s: Settings, onDismiss: () -> Unit) {
                 onClick = {
                     tried = true
                     val p = paise ?: return@Button
-                    if (p <= 0) return@Button
+                    if (p <= 0 || saving) return@Button
+                    saving = true
                     scope.launch {
                         val cp = c.repo.checkpoint()
                         val pay = c.repo.recordPayment(t.id, p, date.date(), mode, reference, note, purpose, s.receiptPrefix)
@@ -470,7 +485,7 @@ fun PaymentSheet(t: TenancyView, s: Settings, onDismiss: () -> Unit) {
                             action = { c.repo.restore(cp) },
                             secondLabel = sendLabel,
                             onSecond = {
-                                scope.launch {
+                                undo?.launch {
                                     val fresh = c.repo.load().tenancy(t.id) ?: return@launch
                                     Actions.sendReceipt(ctx, fresh, pay, s, h)
                                 }

@@ -57,7 +57,7 @@ class ShareTextTest {
     @Test fun depositIsNotRecordedUnlessTicked() = runTest {
         val id = tenant(deposit = 150_000)
         val t = repo.load().tenancy(id)!!
-        assertTrue(t.payments.isEmpty())
+        assertTrue(t.depositPayments.isEmpty())
         assertEquals(150_000L, t.tenancy.depositAgreed)
     }
 
@@ -80,7 +80,7 @@ class ShareTextTest {
     @Test fun depositReceiptSaysDeposit() = runTest {
         val id = tenant(deposit = 150_000, depositNow = true)
         val t = repo.load().tenancy(id)!!
-        val p = t.payments.single()
+        val p = t.depositPayments.single()
         val en = Actions.receiptText(t, p, noName, false)
         assertTrue(en, en.contains("security deposit"))
         assertClean(en)
