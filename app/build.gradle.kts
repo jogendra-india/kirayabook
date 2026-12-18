@@ -104,11 +104,13 @@ dependencies {
 // Robolectric's own downloader is refused by Maven Central on CI runners, so Gradle fetches the
 // Android jar instead and Robolectric runs offline from it (same as Kaamwali Khata).
 val robolectricSdk34: Configuration by configurations.creating
+val robolectricSdk35: Configuration by configurations.creating
 dependencies {
     robolectricSdk34("org.robolectric:android-all:14-robolectric-10818077")
+    robolectricSdk35("org.robolectric:android-all:15-robolectric-12650502")
 }
 val robolectricJars = tasks.register<Copy>("robolectricJars") {
-    from(robolectricSdk34)
+    from(robolectricSdk34, robolectricSdk35)
     into(layout.buildDirectory.dir("robolectric-jars"))
 }
 tasks.withType<Test>().configureEach {
