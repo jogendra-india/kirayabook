@@ -1,5 +1,6 @@
 package com.kirayabook.app.ui
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -244,7 +245,7 @@ fun RemindersScreen(world: World, s: Settings, propertyId: String?) {
         }
         next?.let { nid -> world.tenancy(nid) }?.let { t ->
             KCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                Text(Actions.reminderText(t, s, h), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp), maxLines = 6)
+                Text(Actions.reminderText(t, s, h), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp), maxLines = 6, overflow = TextOverflow.Ellipsis)
             }
         }
         Button(

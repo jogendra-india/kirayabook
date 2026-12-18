@@ -1,5 +1,8 @@
 package com.kirayabook.app.ui
 
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Share
@@ -641,15 +644,25 @@ fun ReportsScreen(world: World, s: Settings, property: PropertyEntity?) {
                 style = MaterialTheme.typography.titleMedium, color = K.colors.received,
             )
             val max = perMonth.maxOfOrNull { it.second }?.takeIf { it > 0 } ?: 1L
+            // Small phone or large font: when 12 month names don't fit under the bars, name
+            // every other month instead of cutting each name.
+            val labelStyle = MaterialTheme.typography.labelSmall
+            val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+            val widest = perMonth.maxOfOrNull { (m, _) -> measurer.measure(fmtMonthShort(m, h).take(3), labelStyle, softWrap = false).size.width } ?: 0
+            val density = LocalDensity.current
+            val screen = LocalConfiguration.current.screenWidthDp
+            val column = with(density) { ((screen - 32 - 11 * 4) / 12f).dp.toPx() }
+            val everyOther = widest > column
             Row(Modifier.fillMaxWidth().height(160.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
-                perMonth.forEach { (m, v) ->
+                perMonth.forEachIndexed { i, (m, v) ->
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
                             Modifier.fillMaxWidth().fillMaxHeight((v.toFloat() / max).coerceIn(0.02f, 1f) * 0.85f)
                                 .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
                                 .background(if (v > 0) K.colors.teal else K.colors.vacant),
                         )
-                        Text(fmtMonthShort(m, h).take(3), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        val label = if (everyOther && i % 2 == 1) "" else fmtMonthShort(m, h).take(3)
+                        Text(label, style = labelStyle, maxLines = 1, softWrap = false, modifier = Modifier.wrapContentWidth(unbounded = true))
                     }
                 }
             }
@@ -731,7 +744,7 @@ fun ReceiptScreen(world: World, s: Settings, tenancyId: String, paymentId: Strin
         Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
             val bmp = page
             if (bmp != null) Image(bmp.asImageBitmap(), contentDescription = stringResource(R.string.receipt), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-            else Text(stringResource(if (failed) R.string.receipt_failed else R.string.loading), textAlign = TextAlign.Center)
+            else Text(stringResource(if (failed) R.string.receipt_failed else R.string.loading), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
         if (t != null && p != null) Column(Modifier.navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { scope.launch { Actions.sendReceipt(ctx, t, p, s, h, toWhatsApp = true) } }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
