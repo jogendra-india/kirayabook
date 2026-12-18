@@ -132,7 +132,7 @@
     <string name="err_phone">Enter a 10 digit mobile number</string>
     <string name="err_reading_low">Lower than last reading. Turn on Meter changed if the meter was replaced.</string>
     <string name="err_required">Required</string>
-    <string name="err_upi">Check the UPI ID, like name@bank</string>
+    <string name="err_upi">Enter a UPI ID like name@okhdfcbank</string>
     <string name="export_backup">Save backup file</string>
     <string name="extra_goes_advance">%1$s extra will be kept as advance</string>
     <string name="filter_all">All</string>
@@ -274,6 +274,8 @@
     <string name="pin_enter_help">Enter the PIN you set when saving this backup.</string>
     <string name="pin_set_help">You\'ll need this PIN to restore. It can\'t be recovered.</string>
     <string name="prev_month">Previous month</string>
+    <string name="prev_year">Previous year</string>
+    <string name="next_year">Next year</string>
     <string name="previous_reading">Previous %1$s (%2$s)</string>
     <string name="privacy_body">KirayaBook keeps all your data on this phone. There is no account, no server and no ads. Nothing is sent anywhere unless you share it, for example a reminder on WhatsApp or a backup file you save. ID numbers are stored encrypted. Delete all data from Settings at any time.</string>
     <string name="privacy_policy">Privacy</string>

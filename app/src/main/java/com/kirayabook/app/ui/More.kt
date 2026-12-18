@@ -210,7 +210,7 @@ fun SettingsScreen(activity: MainActivity, world: World, s: Settings, property: 
             SectionTitle(stringResource(R.string.notifications))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.morning_summary), Modifier.weight(1f))
-                Switch(s.notifyOn, { on -> scope.launch { c.settingsStore.setNotify(on, hour * 60) } })
+                LabeledSwitch(s.notifyOn, { on -> scope.launch { c.settingsStore.setNotify(on, hour * 60) } }, stringResource(R.string.morning_summary))
             }
             if (s.notifyOn) Stepper(
                 hour,
@@ -230,11 +230,11 @@ fun SettingsScreen(activity: MainActivity, world: World, s: Settings, property: 
                     Text(stringResource(R.string.app_lock))
                     Text(stringResource(R.string.app_lock_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(s.lockOn, { on -> scope.launch { if (on) onLockTurnedOn(); c.settingsStore.setLock(on) } })
+                LabeledSwitch(s.lockOn, { on -> scope.launch { if (on) onLockTurnedOn(); c.settingsStore.setLock(on) } }, stringResource(R.string.app_lock))
             } else Text(stringResource(R.string.app_lock_unavailable), style = MaterialTheme.typography.bodySmall)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.sounds), Modifier.weight(1f))
-                Switch(s.chimeOn, { on -> scope.launch { c.settingsStore.setChime(on) } })
+                LabeledSwitch(s.chimeOn, { on -> scope.launch { c.settingsStore.setChime(on) } }, stringResource(R.string.sounds))
             }
 
             SectionTitle(stringResource(R.string.data))
@@ -407,7 +407,7 @@ fun PropertyEditScreen(world: World, id: String) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.archive_property), Modifier.weight(1f))
-                Switch(archived, { archived = it })
+                LabeledSwitch(archived, { archived = it }, stringResource(R.string.archive_property))
             }
             Button(
                 onClick = {
@@ -632,9 +632,9 @@ fun ReportsScreen(world: World, s: Settings, property: PropertyEntity?) {
 
             // Year view (financial year)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { fyAnchor = anchor.minusYears(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null) }
+                IconButton(onClick = { fyAnchor = anchor.minusYears(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.prev_year)) }
                 Text(stringResource(R.string.fy_title, fyLabel), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                IconButton(onClick = { fyAnchor = anchor.plusYears(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
+                IconButton(onClick = { fyAnchor = anchor.plusYears(1).toString() }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.next_year)) }
             }
             Text(
                 (property?.name ?: "") + " · " + stringResource(R.string.year_total, rupees(total)),

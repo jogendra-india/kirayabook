@@ -130,7 +130,7 @@
     <string name="err_phone">10 अंकों का मोबाइल नंबर डालें</string>
     <string name="err_reading_low">पिछली रीडिंग से कम है। मीटर बदला हो तो Meter changed चालू करें।</string>
     <string name="err_required">ज़रूरी है</string>
-    <string name="err_upi">UPI ID जाँचें, जैसे name@bank</string>
+    <string name="err_upi">UPI ID ऐसे लिखें: name@okhdfcbank</string>
     <string name="export_backup">बैकअप फ़ाइल सेव करें</string>
     <string name="extra_goes_advance">%1$s ज़्यादा है, एडवांस में रहेगा</string>
     <string name="filter_all">सब</string>
@@ -272,6 +272,8 @@
     <string name="pin_enter_help">बैकअप सेव करते समय रखा PIN डालें।</string>
     <string name="pin_set_help">वापस लाने के लिए यह PIN चाहिए होगा। यह वापस नहीं मिलता।</string>
     <string name="prev_month">पिछला महीना</string>
+    <string name="prev_year">पिछला साल</string>
+    <string name="next_year">अगला साल</string>
     <string name="previous_reading">पिछली %1$s (%2$s)</string>
     <string name="privacy_body">KirayaBook आपका सारा डेटा इसी फ़ोन पर रखता है। न अकाउंट, न सर्वर, न विज्ञापन। आप खुद शेयर करें तभी कुछ बाहर जाता है, जैसे WhatsApp रिमाइंडर या आपकी सेव की हुई बैकअप फ़ाइल। ID नंबर लॉक करके रखे जाते हैं। सेटिंग्स से कभी भी सारा डेटा हटा सकते हैं।</string>
     <string name="privacy_policy">प्राइवेसी</string>
@@ -368,7 +370,7 @@
     <string name="tenants_count">%1$d किरायेदार</string>
     <string name="type_deposit">डिपॉज़िट</string>
     <string name="type_dues">किराया और बाकी</string>
-    <string name="undo">Undo</string>
+    <string name="undo">वापस लें</string>
     <string name="units_amount">%1$s यूनिट · %2$s</string>
     <string name="unlock">अनलॉक</string>
     <string name="unwaive">फिर से लगाएँ</string>

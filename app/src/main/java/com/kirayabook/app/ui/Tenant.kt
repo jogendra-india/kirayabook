@@ -573,7 +573,7 @@ fun ChargeSheet(world: World, t: TenancyView, onDismiss: () -> Unit) {
             DateField(stringResource(R.string.date), date.date(), { date = it.toString() })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.repeat_monthly), Modifier.weight(1f))
-                Switch(repeat, { repeat = it })
+                LabeledSwitch(repeat, { repeat = it }, stringResource(R.string.repeat_monthly))
             }
             Text(stringResource(R.string.apply_to), style = MaterialTheme.typography.labelLarge)
             ChoiceChips(
@@ -726,7 +726,7 @@ fun TenantForm(world: World, s: Settings, tenancyId: String?, bedId: String?, cu
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(R.string.charge_full_month), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                                Switch(fullFirst, { fullFirst = it })
+                                LabeledSwitch(fullFirst, { fullFirst = it }, stringResource(R.string.charge_full_month))
                             }
                         }
                     }
@@ -742,7 +742,7 @@ fun TenantForm(world: World, s: Settings, tenancyId: String?, bedId: String?, cu
                     MoneyField(deposit, { deposit = it; depositTouched = true }, stringResource(R.string.deposit_amount))
                     if ((parseAmount(deposit) ?: 0) > 0) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.deposit_received_now), Modifier.weight(1f))
-                        Switch(depositNow, { depositNow = it })
+                        LabeledSwitch(depositNow, { depositNow = it }, stringResource(R.string.deposit_received_now))
                     }
                     if ((parseAmount(deposit) ?: 0) > 0 && depositNow) ChoiceChips(
                         listOf("UPI" to stringResource(R.string.mode_upi), "CASH" to stringResource(R.string.mode_cash), "BANK" to stringResource(R.string.mode_bank)),

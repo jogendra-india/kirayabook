@@ -141,7 +141,7 @@ class SmallScreenTest {
         }.onFailure { println("screenshot $name failed: $it") }
     }
 
-    private fun runAll(width: Int, font: Float, night: Boolean, hindi: Boolean) {
+    private fun runAll(width: Int, font: Float, night: Boolean, hindi: Boolean, a11y: Boolean = false) {
         val lang = if (hindi) "hi" else "en"
         RuntimeEnvironment.setQualifiers("$lang-w${width}dp-h${(width * 16) / 9}dp-${if (night) "night" else "notnight"}-xhdpi")
         RuntimeEnvironment.setFontScale(font)
@@ -177,15 +177,23 @@ class SmallScreenTest {
                 Thread.sleep(50)
                 compose.waitForIdle()
                 brokenWords().forEach { problems += "$name: $it" }
+                if (a11y) {
+                    touchProblems(compose).forEach { problems += "$name: $it" }
+                    val (cut, trimmed) = clippedTexts(compose)
+                    cut.forEach { problems += "$name: cut off $it" }
+                    if (trimmed.isNotEmpty()) println("[$tag] $name trimmed with ellipsis: $trimmed")
+                }
                 shoot("${tag}_$name")
             }
         }
-        assertTrue("Words split across lines at $tag:\n" + problems.joinToString("\n"), problems.isEmpty())
+        assertTrue("Layout problems at $tag:\n" + problems.joinToString("\n"), problems.isEmpty())
     }
 
     @Test fun w320_bigFont_light_english() = runAll(320, 1.3f, night = false, hindi = false)
     @Test fun w320_hugeFont_dark_english() = runAll(320, 2.0f, night = true, hindi = false)
-    @Test fun w360_bigFont_dark_hindi() = runAll(360, 1.3f, night = true, hindi = true)
+    // AC-UX-3 and AC-UX-4: 360dp wide, 130% font, both languages.
+    @Test fun w360_bigFont_dark_hindi() = runAll(360, 1.3f, night = true, hindi = true, a11y = true)
+    @Test fun w360_bigFont_light_english() = runAll(360, 1.3f, night = false, hindi = false, a11y = true)
     @Test fun w320_normalFont_light_hindi() = runAll(320, 1.0f, night = false, hindi = true)
-    @Test fun w411_normalFont_light_english() = runAll(411, 1.0f, night = false, hindi = false)
+    @Test fun w411_normalFont_light_english() = runAll(411, 1.0f, night = false, hindi = false, a11y = true)
 }

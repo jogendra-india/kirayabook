@@ -7,6 +7,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Dao
 interface KirayaDao {
@@ -82,7 +84,7 @@ interface KirayaDao {
         DepositTxnEntity::class, MeterReadingEntity::class, ElectricityBillEntity::class, SettlementEntity::class,
         MessageLogEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class KirayaDb : RoomDatabase() {
@@ -91,8 +93,15 @@ abstract class KirayaDb : RoomDatabase() {
     companion object {
         const val NAME = "kirayabook.db"
 
+        /** v2: tenancy.bedHistory, so a room change keeps the old room's electricity share. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tenancy ADD COLUMN bedHistory TEXT")
+            }
+        }
+
         fun build(context: Context): KirayaDb =
-            Room.databaseBuilder(context, KirayaDb::class.java, NAME).build()
+            Room.databaseBuilder(context, KirayaDb::class.java, NAME).addMigrations(MIGRATION_1_2).build()
 
         fun inMemory(context: Context): KirayaDb =
             Room.inMemoryDatabaseBuilder(context, KirayaDb::class.java).allowMainThreadQueries().build()

@@ -565,10 +565,18 @@ class Repository(private val db: KirayaDb) {
     }
 
     /** Moving ends nothing: the tenancy just points at the new bed and keeps its balance. */
-    suspend fun moveTo(t: TenancyEntity, bedId: String) {
+    suspend fun moveTo(t: TenancyEntity, bedId: String, on: LocalDate = today()) {
+        if (bedId == t.bedId) return
         val bed = dao.beds().first { it.id == bedId }
         val room = dao.rooms().first { it.id == bed.roomId }
-        dao.upsertTenancy(t.copy(bedId = bedId, propertyId = room.propertyId, updatedAt = now()))
+        // Keep the old bed with its dates, so electricity for that room still counts these days.
+        val held = t.bedStays().last()
+        val history = if (on > held.start) {
+            listOfNotNull(t.bedHistory?.takeIf { it.isNotBlank() }, "${t.bedId}|${held.start}|${on.minusDays(1)}").joinToString(";")
+        } else {
+            t.bedHistory
+        }
+        dao.upsertTenancy(t.copy(bedId = bedId, propertyId = room.propertyId, bedHistory = history, updatedAt = now()))
         bump()
     }
 
@@ -689,9 +697,13 @@ class Repository(private val db: KirayaDb) {
                 val start = prev.readingDate.date()
                 val total = ElectricitySplitter.total(units, rate, fixed)
                 val roomBeds = beds.filter { it.roomId == inp.roomId }.map { it.id }.toSet()
-                val occ = tenancies.filter { it.bedId in roomBeds }
-                    .map { Occupant(it.id, it.startDate.date(), it.endDate?.date()) }
-                    .filter { PeriodCalculator.overlapDays(start, date, it.start, it.end) > 0 }
+                // Everyone who slept in this room during the period, including those who have
+                // since moved to another room (their days here, not their whole tenancy).
+                val occ = tenancies.mapNotNull { t ->
+                    val here = t.bedStays().filter { it.bedId in roomBeds }
+                    if (here.isEmpty()) null
+                    else Occupant(t.id, here.minOf { it.start }, if (here.any { it.end == null }) null else here.maxOf { it.end!! })
+                }.filter { PeriodCalculator.overlapDays(start, date, it.start, it.end) > 0 }
                 val shares = if (total > 0 && occ.isNotEmpty()) ElectricitySplitter.split(total, start, date, occ, property.split) else emptyList()
                 val bill = ElectricityBillEntity(
                     roomId = inp.roomId, periodStart = start.toString(), periodEnd = date.toString(),

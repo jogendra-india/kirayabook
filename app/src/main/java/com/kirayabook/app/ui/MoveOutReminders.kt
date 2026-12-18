@@ -107,7 +107,7 @@ fun MoveOutScreen(world: World, s: Settings, id: String) {
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.prorate_last), Modifier.weight(1f))
-                Switch(prorate, { prorate = it })
+                LabeledSwitch(prorate, { prorate = it }, stringResource(R.string.prorate_last))
             }
             KCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -222,14 +222,14 @@ fun RemindersScreen(world: World, s: Settings, propertyId: String?) {
             items(ids, key = { it }) { tid ->
                 val t = world.tenancy(tid) ?: return@items
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(tid in checked, { on -> if (on) checked.add(tid) else checked.remove(tid) })
+                    LabeledCheckbox(tid in checked, { on -> if (on) checked.add(tid) else checked.remove(tid) }, t.name)
                     Column(Modifier.weight(1f)) {
                         Text(t.name + " · " + t.placeLabel, style = MaterialTheme.typography.titleMedium)
                         val (line, color) = statusLine(t, day)
                         Text(line, color = color, style = MaterialTheme.typography.bodyMedium)
                         if (t.tenant.phone2 != null) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(tid in parents, { on -> if (on) parents.add(tid) else parents.remove(tid) })
+                                LabeledCheckbox(tid in parents, { on -> if (on) parents.add(tid) else parents.remove(tid) }, stringResource(R.string.also_parent, Phone.pretty(t.tenant.phone2)))
                                 Text(stringResource(R.string.also_parent, Phone.pretty(t.tenant.phone2)), style = MaterialTheme.typography.bodySmall)
                             }
                         }

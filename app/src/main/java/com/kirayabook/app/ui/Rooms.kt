@@ -387,7 +387,7 @@ fun ReadingsScreen(world: World, s: Settings, propertyId: String) {
                     }
                     if (last != null) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.meter_changed), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                        Switch(ch != null, { on -> if (on) changed[rv.room.id] = "" to "0" else changed.remove(rv.room.id) })
+                        LabeledSwitch(ch != null, { on -> if (on) changed[rv.room.id] = "" to "0" else changed.remove(rv.room.id) }, stringResource(R.string.meter_changed))
                     }
                     if (ch != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(

@@ -538,3 +538,15 @@ fun ActionRow(actions: List<KAction>, modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** A switch that says what it turns on, so screen readers read [label] (AC-UX-3). */
+@Composable
+fun LabeledSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: String) {
+    androidx.compose.material3.Switch(checked, onCheckedChange, Modifier.semantics { contentDescription = label })
+}
+
+/** A checkbox that says what it ticks (AC-UX-3). */
+@Composable
+fun LabeledCheckbox(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: String) {
+    androidx.compose.material3.Checkbox(checked, onCheckedChange, Modifier.semantics { contentDescription = label })
+}

@@ -4,6 +4,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import kotlinx.serialization.Serializable
+import java.time.LocalDate
 import java.util.UUID
 
 /*
@@ -110,7 +111,25 @@ data class TenancyEntity(
     val createdAt: Long = now(),
     val updatedAt: Long = now(),
     val deletedAt: Long? = null,
+    /**
+     * Beds held before the current one, oldest first, as "bedId|from|to" joined by ";"
+     * (dates inclusive). Lets an electricity bill count a tenant who changed rooms mid-period.
+     */
+    val bedHistory: String? = null,
 )
+
+/** One stretch of a tenancy on one bed; [end] is null while it goes on. */
+data class BedStay(val bedId: String, val start: LocalDate, val end: LocalDate?)
+
+/** Every bed this tenancy has held, with dates, the current bed last. */
+fun TenancyEntity.bedStays(): List<BedStay> {
+    val past = bedHistory.orEmpty().split(";").filter { it.isNotBlank() }.mapNotNull { part ->
+        val bits = part.split("|")
+        if (bits.size != 3) null else runCatching { BedStay(bits[0], LocalDate.parse(bits[1]), LocalDate.parse(bits[2])) }.getOrNull()
+    }
+    val currentStart = past.lastOrNull()?.end?.plusDays(1) ?: LocalDate.parse(startDate)
+    return past + BedStay(bedId, currentStart, endDate?.let { LocalDate.parse(it) })
+}
 
 @Serializable
 @Entity(tableName = "rent_rate", indices = [Index("tenancyId")])
