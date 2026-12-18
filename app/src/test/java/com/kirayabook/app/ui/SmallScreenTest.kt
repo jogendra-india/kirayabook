@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.text.TextLayoutResult
@@ -34,6 +35,41 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.time.LocalDate
 import java.util.UUID
+
+private fun isWordChar(ch: Char): Boolean {
+    val t = Character.getType(ch)
+    return ch.isLetterOrDigit() || t == Character.NON_SPACING_MARK.toInt() || t == Character.COMBINING_SPACING_MARK.toInt()
+}
+
+/** Texts on screen squeezed so narrow that a word breaks after a few letters. */
+fun brokenWords(compose: ComposeTestRule): List<String> {
+    val nodes = compose.onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsProperties.Text) != null }, useUnmergedTree = true)
+        .fetchSemanticsNodes()
+    val out = mutableListOf<String>()
+    compose.runOnIdle {
+        for (n in nodes) {
+            val action = n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action ?: continue
+            val results = mutableListOf<TextLayoutResult>()
+            if (action(results) != true) continue
+            for (r in results) {
+                val text = r.layoutInput.text.text
+                for (i in 0 until r.lineCount - 1) {
+                    val end = r.getLineEnd(i, visibleEnd = false)
+                    // Android breaks inside a word only when the word is wider than the line.
+                    // A long name doing that at 2x font is fine; a line of a few letters is the
+                    // squeezed-button bug ("R/e/c/e/i/v/e/d").
+                    val lineChars = end - r.getLineStart(i)
+                    if (end in 1 until text.length && isWordChar(text[end - 1]) && isWordChar(text[end]) && lineChars < 7) {
+                        out += "\"$text\" breaks after \"${text.substring(0, end)}\""
+                        break
+                    }
+                }
+            }
+        }
+    }
+    return out
+}
+
 
 /** The app with an in-memory database, a fresh settings file and no background work. */
 class TestKirayaApp : KirayaApp() {
@@ -95,39 +131,7 @@ class SmallScreenTest {
         Ids(pid, due, paid, pay.id, room)
     }
 
-    private fun isWordChar(ch: Char): Boolean {
-        val t = Character.getType(ch)
-        return ch.isLetterOrDigit() || t == Character.NON_SPACING_MARK.toInt() || t == Character.COMBINING_SPACING_MARK.toInt()
-    }
-
-    /** Texts on screen whose layout splits a word across two lines. */
-    private fun brokenWords(): List<String> {
-        val nodes = compose.onAllNodes(SemanticsMatcher("has text") { it.config.getOrNull(SemanticsProperties.Text) != null }, useUnmergedTree = true)
-            .fetchSemanticsNodes()
-        val out = mutableListOf<String>()
-        compose.runOnIdle {
-            for (n in nodes) {
-                val action = n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action ?: continue
-                val results = mutableListOf<TextLayoutResult>()
-                if (action(results) != true) continue
-                for (r in results) {
-                    val text = r.layoutInput.text.text
-                    for (i in 0 until r.lineCount - 1) {
-                        val end = r.getLineEnd(i, visibleEnd = false)
-                        // Android breaks inside a word only when the word is wider than the line.
-                        // A long name doing that at 2x font is fine; a line of a few letters is the
-                        // squeezed-button bug ("R/e/c/e/i/v/e/d").
-                        val lineChars = end - r.getLineStart(i)
-                        if (end in 1 until text.length && isWordChar(text[end - 1]) && isWordChar(text[end]) && lineChars < 7) {
-                            out += "\"$text\" breaks after \"${text.substring(0, end)}\""
-                            break
-                        }
-                    }
-                }
-            }
-        }
-        return out
-    }
+    private fun brokenWords() = brokenWords(compose)
 
     private fun shoot(name: String) {
         runCatching {
