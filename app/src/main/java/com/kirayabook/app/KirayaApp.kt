@@ -18,10 +18,13 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** Manual dependency container: one database, one repository, one settings store. */
-class AppContainer(context: Context, val db: KirayaDb = KirayaDb.build(context)) {
+class AppContainer(
+    context: Context,
+    val db: KirayaDb = KirayaDb.build(context),
+    val settingsStore: SettingsStore = SettingsStore(context),
+) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val repo = Repository(db)
-    val settingsStore = SettingsStore(context)
 
     /** Shared live view of all data, so every screen reads the same snapshot. */
     val world: StateFlow<World?> = repo.snapshot.stateIn(scope, SharingStarted.Eagerly, null)
@@ -31,14 +34,18 @@ class AppContainer(context: Context, val db: KirayaDb = KirayaDb.build(context))
     val nav = Nav()
 }
 
-class KirayaApp : Application() {
+open class KirayaApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    /** Screen tests swap in an in-memory database and skip the background work. */
+    protected open fun createContainer(): AppContainer = AppContainer(this)
+    protected open val runsBackgroundWork: Boolean = true
+
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
-        container.scope.launch {
+        container = createContainer()
+        if (runsBackgroundWork) container.scope.launch {
             val s = container.settingsStore.get()
             Daily.createChannel(this@KirayaApp, s.lang)
             Daily.schedule(this@KirayaApp, s.notifyMinutes)

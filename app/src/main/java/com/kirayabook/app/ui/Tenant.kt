@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -259,11 +260,14 @@ private fun TenantHeader(t: TenancyView, s: Settings, onReceived: () -> Unit) {
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (t.tenancy.depositAgreed > 0 || t.depositHeld > 0) {
-                Text(
-                    stringResource(R.string.deposit_held, rupees(t.depositHeld)) +
-                        if (t.depositHeld < t.tenancy.depositAgreed && !t.isEnded) " · " + stringResource(R.string.deposit_pending, rupees(t.tenancy.depositAgreed - t.depositHeld)) else "",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                val agreed = t.tenancy.depositAgreed
+                val held = t.depositHeld
+                val (line, lineColor) = when {
+                    t.isEnded || held >= agreed -> stringResource(R.string.deposit_held, rupees(held)) to MaterialTheme.colorScheme.onSurfaceVariant
+                    held == 0L -> stringResource(R.string.deposit_not_received, rupees(agreed)) to K.colors.dueSoon
+                    else -> stringResource(R.string.deposit_part, rupees(held), rupees(agreed - held)) to K.colors.dueSoon
+                }
+                Text(line, style = MaterialTheme.typography.bodyMedium, color = lineColor)
             }
             t.leavingDate?.let { if (!t.isEnded) Pill(stringResource(R.string.leaving_on, fmtDate(it, h)), K.colors.dueSoon, Modifier.padding(top = 6.dp)) }
             if (t.isEnded) Pill(stringResource(R.string.moved_out), MaterialTheme.colorScheme.outline, Modifier.padding(top = 6.dp))
@@ -275,21 +279,17 @@ private fun TenantHeader(t: TenancyView, s: Settings, onReceived: () -> Unit) {
                 )
             }
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onReceived, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.Payments, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.received_btn))
-                }
-                if (t.due > 0) {
-                    FilledTonalButton(onClick = { scope.launch { Actions.remind(ctx, t, s, h) } }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.AutoMirrored.Filled.Send, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.remind))
-                    }
-                }
-                t.lastPayment?.let { p ->
-                    OutlinedButton(onClick = { nav.push(Screen.Receipt(t.id, p.id)) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.AutoMirrored.Filled.ReceiptLong, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.receipt))
-                    }
-                }
-            }
+            val receivedLabel = stringResource(R.string.received_btn)
+            val remindLabel = stringResource(R.string.remind)
+            val receiptLabel = stringResource(R.string.receipt)
+            ActionRow(
+                buildList {
+                    add(KAction(Icons.Filled.Payments, receivedLabel, KAction.Kind.PRIMARY, onReceived))
+                    if (t.due > 0) add(KAction(Icons.AutoMirrored.Filled.Send, remindLabel, KAction.Kind.TONAL) { scope.launch { Actions.remind(ctx, t, s, h) } })
+                    t.lastPayment?.let { p -> add(KAction(Icons.AutoMirrored.Filled.ReceiptLong, receiptLabel, KAction.Kind.OUTLINED) { nav.push(Screen.Receipt(t.id, p.id)) }) }
+                },
+                Modifier.testTag("tenant_actions"),
+            )
             if (t.tenant.phone2 != null && t.due > 0) {
                 TextButton(onClick = { scope.launch { Actions.remind(ctx, t, s, h, toSecond = true) } }) {
                     Text(stringResource(R.string.also_remind_parent))
@@ -633,7 +633,8 @@ fun TenantForm(world: World, s: Settings, tenancyId: String?, bedId: String?, cu
     val defaults = prop?.let { PropertyDefaults.of(com.kirayabook.rules.PropertyType.valueOf(it.type)) }
     var deposit by rememberSaveable { mutableStateOf(editing?.let { amountText(it.tenancy.depositAgreed) } ?: "") }
     var depositTouched by rememberSaveable { mutableStateOf(editing != null) }
-    var depositNow by rememberSaveable { mutableStateOf(true) }
+    var depositNow by rememberSaveable { mutableStateOf(false) }
+    var depositMode by rememberSaveable { mutableStateOf("CASH") }
     var dueDay by rememberSaveable { mutableStateOf((editing?.tenancy?.dueDay ?: prop?.dueDay ?: 5).toString()) }
     var notice by rememberSaveable { mutableStateOf((editing?.tenancy?.noticeDays ?: defaults?.noticeDays ?: 30).toString()) }
     var phone2 by rememberSaveable { mutableStateOf(editing?.tenant?.phone2 ?: "") }
@@ -743,6 +744,10 @@ fun TenantForm(world: World, s: Settings, tenancyId: String?, bedId: String?, cu
                         Text(stringResource(R.string.deposit_received_now), Modifier.weight(1f))
                         Switch(depositNow, { depositNow = it })
                     }
+                    if ((parseAmount(deposit) ?: 0) > 0 && depositNow) ChoiceChips(
+                        listOf("UPI" to stringResource(R.string.mode_upi), "CASH" to stringResource(R.string.mode_cash), "BANK" to stringResource(R.string.mode_bank)),
+                        depositMode, { depositMode = it },
+                    )
                     if (mode == CycleMode.FIXED_DATE) {
                         TextInput(
                             dueDay, { dueDay = it.filter { ch -> ch.isDigit() }.take(2) }, stringResource(R.string.rent_due_day),
@@ -798,7 +803,7 @@ fun TenantForm(world: World, s: Settings, tenancyId: String?, bedId: String?, cu
                     val id = c.repo.addTenant(
                         NewTenant(
                             name = name, phone = phone, bedId = b, rent = r, moveIn = moveInDate,
-                            deposit = dep, depositReceivedNow = depositNow && dep > 0,
+                            deposit = dep, depositReceivedNow = depositNow && dep > 0, depositMode = depositMode,
                             dueDay = if (mode == CycleMode.FIXED_DATE) due else null,
                             noticeDays = notice.toIntOrNull() ?: 30,
                             phone2 = phone2, idType = idType, idNumber = idNumber.ifBlank { null },

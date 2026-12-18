@@ -52,7 +52,11 @@ data class Settings(
     val hasUpi: Boolean get() = upiVpa.isNotBlank()
 }
 
-class SettingsStore(private val context: Context) {
+/**
+ * Tests pass their own [store] so each test gets a fresh file; the app uses the one shared
+ * DataStore for "settings".
+ */
+class SettingsStore(context: Context, private val store: DataStore<Preferences> = context.store) {
     private object K {
         val languageChosen = booleanPreferencesKey("language_chosen")
         val lang = stringPreferencesKey("lang")
@@ -78,7 +82,7 @@ class SettingsStore(private val context: Context) {
         val reminderHi = stringPreferencesKey("reminder_hi")
     }
 
-    val flow: Flow<Settings> = context.store.data.map { p ->
+    val flow: Flow<Settings> = store.data.map { p ->
         Settings(
             languageChosen = p[K.languageChosen] ?: false,
             lang = p[K.lang] ?: "",
@@ -107,28 +111,28 @@ class SettingsStore(private val context: Context) {
 
     suspend fun get(): Settings = flow.first()
 
-    suspend fun setLanguage(lang: String) = context.store.edit { it[K.languageChosen] = true; it[K.lang] = lang }
-    suspend fun setUpi(vpa: String, payee: String) = context.store.edit {
+    suspend fun setLanguage(lang: String) = store.edit { it[K.languageChosen] = true; it[K.lang] = lang }
+    suspend fun setUpi(vpa: String, payee: String) = store.edit {
         it[K.upiVpa] = vpa.trim(); it[K.upiPayee] = payee.trim(); it[K.upiAsked] = true
     }
-    suspend fun setUpiAsked() = context.store.edit { it[K.upiAsked] = true }
-    suspend fun setOwner(name: String, phone: String, address: String, pan: String) = context.store.edit {
+    suspend fun setUpiAsked() = store.edit { it[K.upiAsked] = true }
+    suspend fun setOwner(name: String, phone: String, address: String, pan: String) = store.edit {
         it[K.ownerName] = name.trim(); it[K.ownerPhone] = phone.trim(); it[K.ownerAddress] = address.trim(); it[K.pan] = pan.trim().uppercase()
     }
-    suspend fun setReceiptPrefix(v: String) = context.store.edit { it[K.receiptPrefix] = v.trim().uppercase().ifBlank { "KB" } }
-    suspend fun setNotify(on: Boolean, minutes: Int) = context.store.edit { it[K.notifyOn] = on; it[K.notifyMinutes] = minutes }
-    suspend fun setNotifAsked() = context.store.edit { it[K.notifAsked] = true }
-    suspend fun setLock(on: Boolean) = context.store.edit { it[K.lockOn] = on }
-    suspend fun setChime(on: Boolean) = context.store.edit { it[K.chimeOn] = on }
-    suspend fun setLastExport(at: Long) = context.store.edit { it[K.lastExportAt] = at }
-    suspend fun dismissBackupCard(month: Int) = context.store.edit { it[K.backupCardDismissedMonth] = month }
-    suspend fun setCurrentProperty(id: String) = context.store.edit { it[K.currentPropertyId] = id }
-    suspend fun markCelebrated(key: String) = context.store.edit { it[K.celebrated] = (it[K.celebrated] ?: emptySet()) + key }
-    suspend fun markTip(key: String) = context.store.edit { it[K.seenTips] = (it[K.seenTips] ?: emptySet()) + key }
-    suspend fun setTemplates(en: String, hi: String) = context.store.edit { it[K.reminderEn] = en; it[K.reminderHi] = hi }
+    suspend fun setReceiptPrefix(v: String) = store.edit { it[K.receiptPrefix] = v.trim().uppercase().ifBlank { "KB" } }
+    suspend fun setNotify(on: Boolean, minutes: Int) = store.edit { it[K.notifyOn] = on; it[K.notifyMinutes] = minutes }
+    suspend fun setNotifAsked() = store.edit { it[K.notifAsked] = true }
+    suspend fun setLock(on: Boolean) = store.edit { it[K.lockOn] = on }
+    suspend fun setChime(on: Boolean) = store.edit { it[K.chimeOn] = on }
+    suspend fun setLastExport(at: Long) = store.edit { it[K.lastExportAt] = at }
+    suspend fun dismissBackupCard(month: Int) = store.edit { it[K.backupCardDismissedMonth] = month }
+    suspend fun setCurrentProperty(id: String) = store.edit { it[K.currentPropertyId] = id }
+    suspend fun markCelebrated(key: String) = store.edit { it[K.celebrated] = (it[K.celebrated] ?: emptySet()) + key }
+    suspend fun markTip(key: String) = store.edit { it[K.seenTips] = (it[K.seenTips] ?: emptySet()) + key }
+    suspend fun setTemplates(en: String, hi: String) = store.edit { it[K.reminderEn] = en; it[K.reminderHi] = hi }
 
     /** "Delete all data" keeps only the language, so the next screen is still readable. */
-    suspend fun clearKeepLanguage() = context.store.edit {
+    suspend fun clearKeepLanguage() = store.edit {
         val lang = it[K.lang]
         it.clear()
         if (lang != null) { it[K.lang] = lang; it[K.languageChosen] = true }

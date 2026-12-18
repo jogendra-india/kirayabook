@@ -10,6 +10,7 @@ import com.kirayabook.app.data.TenancyView
 import com.kirayabook.app.data.chargesPaidBy
 import com.kirayabook.app.data.date
 import com.kirayabook.app.data.today
+import com.kirayabook.app.localized
 import com.kirayabook.app.share.Pdf
 import com.kirayabook.app.share.Qr
 import com.kirayabook.app.share.Share
@@ -37,8 +38,23 @@ object Actions {
         return UpiLinkBuilder.note("Rent $m Room ${t.room?.name ?: ""}".trim())
     }
 
+    /** Name shown to the tenant next to the UPI ID. Blank when the owner gave none, and then left out. */
+    fun payee(s: Settings): String = s.upiPayee.trim().ifBlank { s.ownerName.trim() }
+
     fun upiLink(t: TenancyView, s: Settings, amount: Long): String? =
-        if (s.hasUpi) UpiLinkBuilder.link(s.upiVpa, s.upiPayee.ifBlank { s.ownerName }, amount, upiNote(t)) else null
+        if (s.hasUpi) UpiLinkBuilder.link(s.upiVpa, payee(s), amount, upiNote(t)) else null
+
+    /** English ordinal for the welcome text: 1st, 2nd, 3rd, 11th, 18th, 22nd. */
+    fun ordinal(n: Int): String {
+        val suffix = if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+        return "$n$suffix"
+    }
+
+    private fun welcomeDue(ctx: Context, t: TenancyView, hindi: Boolean): String {
+        val day = if (t.cycle == CycleMode.FIXED_DATE) t.tenancy.dueDay else t.startDate.dayOfMonth
+        val l = ctx.localized(if (hindi) "hi" else "en")
+        return l.getString(R.string.welcome_due, if (hindi) day.toString() else ordinal(day))
+    }
 
     fun reminderTemplate(s: Settings, hindi: Boolean): String {
         val custom = if (hindi) s.reminderHi else s.reminderEn
@@ -52,7 +68,12 @@ object Actions {
     fun reminderText(t: TenancyView, s: Settings, hindi: Boolean): String {
         val open = t.oldestOpen
         val due = open?.dueDate?.date() ?: today()
-        val period = if (open != null) fmtPeriod(open.periodStart.date(), open.periodEnd.date(), hindi) else fmtDate(today(), hindi)
+        // The amount is everything due, so the period covers every open charge, not just the oldest.
+        val openIds = t.alloc.charges.filter { !it.charge.waived && it.open > 0 }.map { it.charge.id }.toSet()
+        val openCharges = t.charges.filter { it.id in openIds }
+        val period = if (openCharges.isNotEmpty()) {
+            fmtPeriod(openCharges.minOf { it.periodStart }.date(), openCharges.maxOf { it.periodEnd }.date(), hindi)
+        } else fmtDate(today(), hindi)
         val amount = t.due
         return MessageComposer.fill(
             reminderTemplate(s, hindi),
@@ -62,9 +83,9 @@ object Actions {
                 "amount_due" to amt(amount),
                 "due_date" to fmtDate(due, hindi),
                 "upi_id" to s.upiVpa,
-                "payee_name" to s.upiPayee.ifBlank { s.ownerName },
+                "payee_name" to payee(s),
                 "upi_link" to (upiLink(t, s, amount) ?: ""),
-                "owner_name" to s.ownerName,
+                "owner_name" to s.ownerName.trim(),
             ),
         ).trim()
     }
@@ -72,7 +93,10 @@ object Actions {
     /** Opens WhatsApp for one tenant (S14, AC-23). Returns false when nothing could open. */
     suspend fun remind(ctx: Context, t: TenancyView, s: Settings, hindi: Boolean, toSecond: Boolean = false): Boolean {
         val phone = if (toSecond) t.tenant.phone2 ?: return false else t.tenant.phone
-        val ch = Share.sendText(ctx, phone, reminderText(t, s, hindi)) ?: return false
+        val qr = upiLink(t, s, t.due)?.let { link ->
+            runCatching { withContext(Dispatchers.IO) { qrCard(ctx, t, s, link) } }.getOrNull()
+        }
+        val ch = Share.sendText(ctx, phone, reminderText(t, s, hindi), qr) ?: return false
         ctx.container.repo.logMessage(t.id, "REMINDER", ch.name)
         return true
     }
@@ -83,20 +107,19 @@ object Actions {
 
     suspend fun welcome(ctx: Context, t: TenancyView, s: Settings, hindi: Boolean): Boolean {
         val tpl = if (hindi) MessageComposer.WELCOME_HI else MessageComposer.WELCOME_EN
-        var text = MessageComposer.fill(
+        val text = MessageComposer.fill(
             tpl,
             mapOf(
                 "tenant_name" to t.name,
                 "room" to t.placeLabel,
                 "rent" to amt(t.currentRent),
-                "due_rule" to dueRule(ctx, t),
-                "deposit" to amt(t.tenancy.depositAgreed),
-                "upi_id" to s.upiVpa,
-                "payee_name" to s.upiPayee.ifBlank { s.ownerName },
-                "owner_name" to s.ownerName,
+                "due_rule" to welcomeDue(ctx, t, hindi),
+                "deposit" to if (t.tenancy.depositAgreed > 0) amt(t.tenancy.depositAgreed) else "",
+                "upi_id" to if (s.hasUpi) s.upiVpa else "",
+                "payee_name" to payee(s),
+                "owner_name" to s.ownerName.trim(),
             ),
         )
-        if (!s.hasUpi) text = text.lines().filterNot { it.contains("UPI") }.joinToString("\n")
         val ch = Share.sendText(ctx, t.tenant.phone, text.trim()) ?: return false
         ctx.container.repo.logMessage(t.id, "WELCOME", ch.name)
         return true
@@ -105,36 +128,51 @@ object Actions {
     suspend fun receiptFile(ctx: Context, t: TenancyView, p: PaymentEntity, s: Settings): File =
         withContext(Dispatchers.IO) { Pdf.receipt(ctx, t, p, s) }
 
+    fun settlementText(plan: SettlementPlan, s: Settings, hindi: Boolean): String {
+        val tpl = when {
+            plan.refund > 0 -> if (hindi) MessageComposer.SETTLEMENT_HI else MessageComposer.SETTLEMENT_EN
+            plan.owes > 0 -> if (hindi) MessageComposer.SETTLEMENT_OWES_HI else MessageComposer.SETTLEMENT_OWES_EN
+            else -> if (hindi) MessageComposer.SETTLEMENT_EVEN_HI else MessageComposer.SETTLEMENT_EVEN_EN
+        }
+        return MessageComposer.fill(
+            tpl,
+            mapOf("refund" to amt(plan.refund), "owes" to amt(plan.owes), "owner_name" to s.ownerName.trim()),
+        ).trim()
+    }
+
     fun receiptText(t: TenancyView, p: PaymentEntity, s: Settings, hindi: Boolean): String {
         val paid = t.chargesPaidBy(p)
-        val period = paid.filter { it.type == ChargeType.RENT.name }.ifEmpty { paid }
-            .joinToString(", ") { fmtPeriod(it.periodStart.date(), it.periodEnd.date(), hindi) }
-            .ifBlank { fmtDate(p.paidOn.date(), hindi) }
+        val period = when {
+            p.purpose == "DEPOSIT" -> if (hindi) "सिक्योरिटी डिपॉज़िट" else "security deposit"
+            paid.isEmpty() -> if (hindi) "एडवांस किराया" else "advance rent"
+            else -> paid.filter { it.type == ChargeType.RENT.name }.ifEmpty { paid }
+                .map { fmtPeriod(it.periodStart.date(), it.periodEnd.date(), hindi) }.distinct().joinToString(", ")
+        }
         val tpl = if (hindi) MessageComposer.RECEIPT_HI else MessageComposer.RECEIPT_EN
-        return MessageComposer.fill(tpl, mapOf("amount" to amt(p.amount), "period" to period, "owner_name" to s.ownerName)).trim()
+        return MessageComposer.fill(tpl, mapOf("amount" to amt(p.amount), "period" to period, "owner_name" to s.ownerName.trim())).trim()
     }
 
     /** Shares the receipt PDF; WhatsApp asks the owner to pick the chat. */
     suspend fun sendReceipt(ctx: Context, t: TenancyView, p: PaymentEntity, s: Settings, hindi: Boolean, toWhatsApp: Boolean = true): Boolean {
         val f = receiptFile(ctx, t, p, s)
-        val ch = Share.shareFile(ctx, f, "application/pdf", receiptText(t, p, s, hindi), toWhatsApp) ?: return false
+        val ch = Share.shareFile(ctx, f, "application/pdf", receiptText(t, p, s, hindi), toWhatsApp, if (toWhatsApp) t.tenant.phone else null) ?: return false
         ctx.container.repo.logMessage(t.id, "RECEIPT", ch.name)
         return true
     }
 
+    private fun qrCard(ctx: Context, t: TenancyView, s: Settings, link: String): File =
+        Qr.card(ctx, link, payee(s), if (t.due > 0) Money.format(t.due) else "", t.placeLabel, s.upiVpa)
+
     suspend fun shareQr(ctx: Context, t: TenancyView, s: Settings, hindi: Boolean): Boolean {
         val link = upiLink(t, s, t.due) ?: return false
-        val f = withContext(Dispatchers.IO) {
-            Qr.card(ctx, link, s.upiPayee.ifBlank { s.ownerName }, if (t.due > 0) Money.format(t.due) else "", t.placeLabel, s.upiVpa)
-        }
-        return Share.shareFile(ctx, f, "image/png", reminderText(t, s, hindi), true) != null
+        val f = withContext(Dispatchers.IO) { qrCard(ctx, t, s, link) }
+        return Share.shareFile(ctx, f, "image/png", reminderText(t, s, hindi), true, t.tenant.phone) != null
     }
 
     suspend fun shareSettlement(ctx: Context, t: TenancyView, plan: SettlementPlan, s: Settings, hindi: Boolean): Boolean {
         val f = withContext(Dispatchers.IO) { Pdf.settlement(ctx, t, plan, s) }
-        val tpl = if (hindi) MessageComposer.SETTLEMENT_HI else MessageComposer.SETTLEMENT_EN
-        val text = MessageComposer.fill(tpl, mapOf("refund" to amt(maxOf(0, plan.refund)), "owner_name" to s.ownerName)).trim()
-        val ch = Share.shareFile(ctx, f, "application/pdf", text, true) ?: return false
+        val text = settlementText(plan, s, hindi)
+        val ch = Share.shareFile(ctx, f, "application/pdf", text, true, t.tenant.phone) ?: return false
         ctx.container.repo.logMessage(t.id, "SETTLEMENT", ch.name)
         return true
     }

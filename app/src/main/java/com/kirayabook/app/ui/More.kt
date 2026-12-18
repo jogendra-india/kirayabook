@@ -1,5 +1,7 @@
 package com.kirayabook.app.ui
 
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Share
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -730,18 +732,18 @@ fun ReceiptScreen(world: World, s: Settings, tenancyId: String, paymentId: Strin
             Button(onClick = { scope.launch { Actions.sendReceipt(ctx, t, p, s, h, toWhatsApp = true) } }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                 Text(stringResource(R.string.share_whatsapp))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { scope.launch { Actions.sendReceipt(ctx, t, p, s, h, toWhatsApp = false) } }, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.share_other))
-                }
-                OutlinedButton(onClick = { file?.let { save.launch(it.name) } }, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.save_to_phone))
-                }
-            }
+            val shareOther = stringResource(R.string.share_other)
+            val saveLabel = stringResource(R.string.save_to_phone)
+            ActionRow(
+                listOf(
+                    KAction(Icons.Filled.Share, shareOther, KAction.Kind.OUTLINED) { scope.launch { Actions.sendReceipt(ctx, t, p, s, h, toWhatsApp = false) } },
+                    KAction(Icons.Filled.Download, saveLabel, KAction.Kind.OUTLINED) { file?.let { save.launch(it.name) } },
+                ),
+            )
             if (t.tenant.phone2 != null) TextButton(onClick = {
                 scope.launch {
                     val f = file ?: Actions.receiptFile(ctx, t, p, s)
-                    Share.shareFile(ctx, f, "application/pdf", Actions.receiptText(t, p, s, h), true)
+                    Share.shareFile(ctx, f, "application/pdf", Actions.receiptText(t, p, s, h), true, t.tenant.phone2)
                 }
             }) { Text(stringResource(R.string.also_send_parent)) }
         }

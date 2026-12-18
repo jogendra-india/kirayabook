@@ -1,5 +1,26 @@
 package com.kirayabook.app.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Row
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -459,6 +480,63 @@ fun EmptyState(emoji: String, title: String, body: String?, action: String?, onA
             androidx.compose.material3.Button(onClick = onAction, modifier = Modifier.padding(top = 16.dp).heightIn(min = 52.dp)) {
                 Text(action, style = MaterialTheme.typography.labelLarge)
             }
+        }
+    }
+}
+
+// ------------------------------------------------------------------------------- action buttons
+
+/** One button in an [ActionRow]. */
+data class KAction(val icon: ImageVector, val label: String, val kind: Kind, val onClick: () -> Unit) {
+    enum class Kind { PRIMARY, TONAL, OUTLINED }
+}
+
+/**
+ * Two to four buttons side by side that never squeeze their labels. Wide enough: icon and label
+ * on one line. Narrower (small phone, large font): icon above a one-line label. Narrower still:
+ * one full-width button per row. Labels are never broken inside a word.
+ */
+@Composable
+fun ActionRow(actions: List<KAction>, modifier: Modifier = Modifier) {
+    if (actions.isEmpty()) return
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val gap = 8.dp
+        val each = (maxWidth - gap * (actions.size - 1)) / actions.size
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val longest = actions.maxOf { it.label.length }
+        // Rough width a label needs at this font size: ~8.5dp per character at 14sp.
+        val labelNeeds = (longest * 8.5f * scale).dp
+        val mode = when {
+            each >= labelNeeds + 18.dp + 6.dp + 32.dp -> 0 // icon + label in a row
+            each >= labelNeeds + 12.dp -> 1 // icon above label
+            else -> 2 // one per row
+        }
+        val button: @Composable (KAction, Modifier) -> Unit = { a, m ->
+            val shape = if (mode == 1) RoundedCornerShape(16.dp) else ButtonDefaults.shape
+            val pad = if (mode == 1) PaddingValues(horizontal = 6.dp, vertical = 8.dp) else ButtonDefaults.ContentPadding
+            val content: @Composable RowScope.() -> Unit = {
+                if (mode == 1) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(a.icon, null, Modifier.size(20.dp))
+                        Text(a.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+                    }
+                } else {
+                    Icon(a.icon, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(a.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            val mm = m.heightIn(min = 48.dp)
+            when (a.kind) {
+                KAction.Kind.PRIMARY -> Button(a.onClick, mm, shape = shape, contentPadding = pad, content = content)
+                KAction.Kind.TONAL -> FilledTonalButton(a.onClick, mm, shape = shape, contentPadding = pad, content = content)
+                KAction.Kind.OUTLINED -> OutlinedButton(a.onClick, mm, shape = shape, contentPadding = pad, content = content)
+            }
+        }
+        if (mode == 2) {
+            Column(verticalArrangement = Arrangement.spacedBy(gap)) { actions.forEach { button(it, Modifier.fillMaxWidth()) } }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) { actions.forEach { button(it, Modifier.weight(1f)) } }
         }
     }
 }

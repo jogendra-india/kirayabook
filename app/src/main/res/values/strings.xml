@@ -95,7 +95,9 @@
     <string name="deleted">Deleted</string>
     <string name="deposit_amount">Security deposit</string>
     <string name="deposit_held">Deposit %1$s</string>
-    <string name="deposit_pending"> · %1$s deposit pending</string>
+    <string name="deposit_not_received">Deposit %1$s not received yet</string>
+    <string name="deposit_part">Deposit %1$s received · %2$s pending</string>
+    <string name="welcome_due">due on the %1$s of every month</string>
     <string name="deposit_received">Deposit received</string>
     <string name="deposit_received_now">Deposit received now</string>
     <string name="due_on">%1$s due on %2$s</string>

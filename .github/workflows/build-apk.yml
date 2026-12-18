@@ -65,6 +65,14 @@ jobs:
             rules/build/reports/tests
             app/build/reports
 
+      - name: Upload small-screen pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: app/build/screens
+          if-no-files-found: ignore
+
       - uses: actions/upload-artifact@v4
         with:
           name: kirayabook-apk

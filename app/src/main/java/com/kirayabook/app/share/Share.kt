@@ -41,16 +41,29 @@ object Share {
     /** Which channel a send went through, for the message log. */
     enum class Channel { WHATSAPP, SMS, SHARE }
 
+    /** WhatsApp's own id for an Indian number, so a share lands in that person's chat. */
+    private fun jid(ten: String) = "91$ten@s.whatsapp.net"
+
+    private fun whatsAppPackage(ctx: Context): String? = listOf(WHATSAPP, WHATSAPP_BUSINESS).firstOrNull { installed(ctx, it) }
+
     /**
-     * Opens a chat with [phone] and [text] ready. WhatsApp first (wa.me link), SMS when WhatsApp
-     * is missing. Returns the channel used, or null when nothing could open.
+     * Opens a chat with [phone] and [text] ready, with [image] attached when given (the UPI QR).
+     * WhatsApp first, as a plain share into that chat, so the text arrives exactly as written
+     * (a wa.me link is only the fallback). SMS when WhatsApp is missing. Returns the channel used,
+     * or null when nothing could open.
      */
-    fun sendText(ctx: Context, phone: String, text: String): Channel? {
+    fun sendText(ctx: Context, phone: String, text: String, image: File? = null): Channel? {
         val ten = Phone.tenDigits(phone)
-        if (ten != null && hasWhatsApp(ctx)) {
+        val pkg = whatsAppPackage(ctx)
+        if (ten != null && pkg != null) {
+            val send = Intent(Intent.ACTION_SEND).setPackage(pkg).putExtra("jid", jid(ten)).putExtra(Intent.EXTRA_TEXT, text)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (image != null) {
+                send.setType("image/png").putExtra(Intent.EXTRA_STREAM, uriFor(ctx, image)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } else send.setType("text/plain")
+            if (tryStart(ctx, send)) return Channel.WHATSAPP
             val link = Phone.whatsAppLink(ten, text)!!
-            val i = Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (tryStart(ctx, i)) return Channel.WHATSAPP
+            if (tryStart(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) return Channel.WHATSAPP
         }
         if (ten != null) {
             val sms = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:+91$ten"))
@@ -78,7 +91,7 @@ object Share {
      * Shares a file (PDF or QR image) with [text]. With [toWhatsApp] and WhatsApp installed the
      * WhatsApp chat picker opens directly; otherwise the Android share sheet.
      */
-    fun shareFile(ctx: Context, file: File, mime: String, text: String, toWhatsApp: Boolean): Channel? {
+    fun shareFile(ctx: Context, file: File, mime: String, text: String, toWhatsApp: Boolean, phone: String? = null): Channel? {
         val uri = uriFor(ctx, file)
         val base = Intent(Intent.ACTION_SEND)
             .setType(mime)
@@ -86,8 +99,10 @@ object Share {
             .putExtra(Intent.EXTRA_TEXT, text)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         if (toWhatsApp) {
-            listOf(WHATSAPP, WHATSAPP_BUSINESS).firstOrNull { installed(ctx, it) }?.let { pkg ->
-                if (tryStart(ctx, Intent(base).setPackage(pkg))) return Channel.WHATSAPP
+            whatsAppPackage(ctx)?.let { pkg ->
+                val direct = Intent(base).setPackage(pkg)
+                phone?.let { Phone.tenDigits(it) }?.let { direct.putExtra("jid", jid(it)) }
+                if (tryStart(ctx, direct)) return Channel.WHATSAPP
             }
         }
         val chooser = Intent.createChooser(base, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)

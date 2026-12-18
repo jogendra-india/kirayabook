@@ -93,7 +93,9 @@
     <string name="deleted">हटा दिया</string>
     <string name="deposit_amount">सिक्योरिटी डिपॉज़िट</string>
     <string name="deposit_held">डिपॉज़िट %1$s</string>
-    <string name="deposit_pending"> · %1$s डिपॉज़िट बाकी</string>
+    <string name="deposit_not_received">डिपॉज़िट %1$s अभी नहीं मिला</string>
+    <string name="deposit_part">डिपॉज़िट %1$s मिला · %2$s बाकी</string>
+    <string name="welcome_due">हर महीने की %1$s तारीख को</string>
     <string name="deposit_received">डिपॉज़िट मिला</string>
     <string name="deposit_received_now">डिपॉज़िट अभी मिला</string>
     <string name="due_on">%1$s, %2$s तक</string>
