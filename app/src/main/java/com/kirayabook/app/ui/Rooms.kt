@@ -125,7 +125,7 @@ fun RoomsTab(world: World, s: Settings, property: PropertyEntity?) {
         }
         ExtendedFloatingActionButton(
             onClick = { adding = true },
-            icon = { Icon(Icons.Filled.Add, null) },
+            icon = { Icon(Icons.Filled.Add, stringResource(R.string.add_room)) },
             text = { Text(stringResource(R.string.add_room)) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )

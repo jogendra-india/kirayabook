@@ -56,7 +56,9 @@ fun clippedTexts(compose: ComposeTestRule): Pair<List<String>, List<String>> {
             val results = mutableListOf<TextLayoutResult>()
             if (action(results) != true) continue
             for (r in results) {
-                if (!r.hasVisualOverflow) continue
+                // Wider than its box, or more lines than allowed. (Height alone is not used: font
+                // padding makes it read as overflowing for almost every line in tests.)
+                if (!r.didOverflowWidth && !r.multiParagraph.didExceedMaxLines) continue
                 val text = r.layoutInput.text.text
                 if ((0 until r.lineCount).any { r.isLineEllipsized(it) }) trimmed += text else cut += "\"$text\""
             }

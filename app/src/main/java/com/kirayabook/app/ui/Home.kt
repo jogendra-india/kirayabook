@@ -238,7 +238,7 @@ fun HomeTab(world: World, s: Settings, property: PropertyEntity?) {
         } else 1f
         ExtendedFloatingActionButton(
             onClick = { nav.push(Screen.TenantForm()) },
-            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+            icon = { Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.add_tenant)) },
             text = { Text(stringResource(R.string.add_tenant_short)) },
             containerColor = K.colors.marigold,
             contentColor = MaterialTheme.colorScheme.onSurface,

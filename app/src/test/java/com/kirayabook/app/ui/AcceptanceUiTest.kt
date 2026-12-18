@@ -106,7 +106,8 @@ class AcceptanceUiTest {
             }
             val i = started!!
             val inner = if (i.action == Intent.ACTION_CHOOSER) i.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) ?: i else i
-            val text = inner.getStringExtra(Intent.EXTRA_TEXT) ?: URLDecoder.decode(inner.dataString ?: "", "UTF-8")
+            // WhatsApp first, then wa.me, then SMS: no WhatsApp in tests, so any of them may open.
+            val text = inner.getStringExtra(Intent.EXTRA_TEXT) ?: inner.getStringExtra("sms_body") ?: URLDecoder.decode(inner.dataString ?: "", "UTF-8")
             assertTrue("the reminder should name the tenant: $text", text.contains("Test Tenant"))
             assertTrue("the reminder should carry the UPI ID: $text", text.contains("test.owner@upi"))
         }
