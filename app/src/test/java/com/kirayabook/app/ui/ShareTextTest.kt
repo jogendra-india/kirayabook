@@ -62,7 +62,8 @@ class ShareTextTest {
     }
 
     @Test fun reminderWithoutPayeeNameHasNoEmptyBrackets() = runTest {
-        val t = repo.load().tenancy(tenant())!!
+        val id = tenant()
+        val t = repo.load().tenancy(id)!!
         for (hindi in listOf(false, true)) {
             val text = Actions.reminderText(t, noName, hindi)
             assertClean(text)
@@ -71,7 +72,8 @@ class ShareTextTest {
     }
 
     @Test fun payeeFallsBackToOwnerName() = runTest {
-        val t = repo.load().tenancy(tenant())!!
+        val id = tenant()
+        val t = repo.load().tenancy(id)!!
         val text = Actions.reminderText(t, noName.copy(ownerName = "Test Owner"), false)
         assertTrue(text, text.contains("(Test Owner)"))
         assertTrue(text, text.contains("pn=Test%20Owner"))

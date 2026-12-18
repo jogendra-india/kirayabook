@@ -154,7 +154,7 @@ object Actions {
 
     /** Shares the receipt PDF; WhatsApp asks the owner to pick the chat. */
     suspend fun sendReceipt(ctx: Context, t: TenancyView, p: PaymentEntity, s: Settings, hindi: Boolean, toWhatsApp: Boolean = true): Boolean {
-        val f = receiptFile(ctx, t, p, s)
+        val f = runCatching { receiptFile(ctx, t, p, s) }.getOrElse { return false }
         val ch = Share.shareFile(ctx, f, "application/pdf", receiptText(t, p, s, hindi), toWhatsApp, if (toWhatsApp) t.tenant.phone else null) ?: return false
         ctx.container.repo.logMessage(t.id, "RECEIPT", ch.name)
         return true
@@ -170,7 +170,7 @@ object Actions {
     }
 
     suspend fun shareSettlement(ctx: Context, t: TenancyView, plan: SettlementPlan, s: Settings, hindi: Boolean): Boolean {
-        val f = withContext(Dispatchers.IO) { Pdf.settlement(ctx, t, plan, s) }
+        val f = runCatching { withContext(Dispatchers.IO) { Pdf.settlement(ctx, t, plan, s) } }.getOrElse { return false }
         val text = settlementText(plan, s, hindi)
         val ch = Share.shareFile(ctx, f, "application/pdf", text, true, t.tenant.phone) ?: return false
         ctx.container.repo.logMessage(t.id, "SETTLEMENT", ch.name)

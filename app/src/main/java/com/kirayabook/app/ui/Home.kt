@@ -1,5 +1,7 @@
 package com.kirayabook.app.ui
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -376,22 +378,45 @@ fun TenantRow(t: TenancyView, day: java.time.LocalDate, onOpen: () -> Unit, onRe
     KCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), onClick = onOpen) {
         Row(Modifier.height(androidx.compose.foundation.layout.IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.width(5.dp).fillMaxHeight().background(statusColor(st)))
-            Row(Modifier.padding(12.dp).weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(t.name, statusColor(st), 44.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(t.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(t.placeLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(line, style = MaterialTheme.typography.bodyMedium, color = color, fontWeight = FontWeight.SemiBold)
-                    if (t.remindedOn(day)) Text("✓ " + stringResource(R.string.reminded_today), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (t.due > 0) {
-                    IconButton(onClick = onRemind) {
-                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.remind_whatsapp), tint = K.colors.teal)
+            Box(Modifier.padding(12.dp).weight(1f)) {
+                // Small phone or large font: the buttons go under the name so it keeps its width.
+                // (Screen width, not BoxWithConstraints: this row is measured for its intrinsic height.)
+                val inner = LocalConfiguration.current.screenWidthDp - 61
+                val compact = inner < 300 * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val buttons: @Composable () -> Unit = {
+                    if (t.due > 0) {
+                        IconButton(onClick = onRemind) {
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.remind_whatsapp), tint = K.colors.teal)
+                        }
+                    }
+                    FilledTonalButton(onClick = onReceived, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                        Text(stringResource(R.string.received_btn), maxLines = 1, softWrap = false)
                     }
                 }
-                FilledTonalButton(onClick = onReceived, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                    Text(stringResource(R.string.received_btn))
+                val info: @Composable (Modifier) -> Unit = { m ->
+                    Column(m) {
+                        Text(t.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(t.placeLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(line, style = MaterialTheme.typography.bodyMedium, color = color, fontWeight = FontWeight.SemiBold)
+                        if (t.remindedOn(day)) Text("✓ " + stringResource(R.string.reminded_today), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (compact) {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Avatar(t.name, statusColor(st), 40.dp)
+                            Spacer(Modifier.width(10.dp))
+                            info(Modifier.weight(1f))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { buttons() }
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Avatar(t.name, statusColor(st), 44.dp)
+                        Spacer(Modifier.width(12.dp))
+                        info(Modifier.weight(1f))
+                        buttons()
+                    }
                 }
             }
         }

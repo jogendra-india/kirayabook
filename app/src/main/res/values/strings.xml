@@ -290,6 +290,7 @@
     <string name="receipt">Receipt</string>
     <string name="receipt_prefix">Receipt number prefix</string>
     <string name="receipt_prefix_hint">Like %1$s</string>
+    <string name="receipt_failed">Couldn\'t make the receipt PDF. Please try again.</string>
     <string name="receipt_saved">Receipt saved</string>
     <string name="received">Received</string>
     <string name="received_btn">Received</string>

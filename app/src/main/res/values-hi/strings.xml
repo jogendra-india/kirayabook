@@ -288,6 +288,7 @@
     <string name="receipt">रसीद</string>
     <string name="receipt_prefix">रसीद नंबर की शुरुआत</string>
     <string name="receipt_prefix_hint">जैसे %1$s</string>
+    <string name="receipt_failed">रसीद की PDF नहीं बन पाई। फिर से कोशिश करें।</string>
     <string name="receipt_saved">रसीद सेव हुई</string>
     <string name="received">मिला</string>
     <string name="received_btn">मिला</string>

@@ -1,5 +1,6 @@
 package com.kirayabook.app.ui
 
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Share
 import android.graphics.Bitmap
@@ -655,7 +656,7 @@ fun ReportsScreen(world: World, s: Settings, property: PropertyEntity?) {
             OutlinedButton(
                 onClick = {
                     scope.launch {
-                        val f = withContext(Dispatchers.IO) { Pdf.yearSummary(ctx, fyLabel, perMonth, total, property?.name ?: "", s) }
+                        val f = runCatching { withContext(Dispatchers.IO) { Pdf.yearSummary(ctx, fyLabel, perMonth, total, property?.name ?: "", s) } }.getOrNull() ?: return@launch
                         Share.shareFile(ctx, f, "application/pdf", ctx.getString(R.string.pdf_year_title) + " " + fyLabel, false)
                     }
                 },
@@ -693,10 +694,14 @@ fun ReceiptScreen(world: World, s: Settings, tenancyId: String, paymentId: Strin
     val p = t?.let { (it.payments + it.depositPayments).firstOrNull { x -> x.id == paymentId } }
     var file by remember { mutableStateOf<File?>(null) }
     var page by remember { mutableStateOf<Bitmap?>(null) }
+    var failed by remember { mutableStateOf(false) }
     val savedMsg = stringResource(R.string.receipt_saved)
     LaunchedEffect(tenancyId, paymentId, p?.updatedAt) {
         if (t == null || p == null) return@LaunchedEffect
-        val f = Actions.receiptFile(ctx, t, p, s)
+        // A failed PDF (full storage, broken font) shows a message instead of closing the app.
+        val f = runCatching { Actions.receiptFile(ctx, t, p, s) }.getOrNull()
+        failed = f == null
+        if (f == null) return@LaunchedEffect
         file = f
         page = withContext(Dispatchers.IO) {
             runCatching {
@@ -726,7 +731,7 @@ fun ReceiptScreen(world: World, s: Settings, tenancyId: String, paymentId: Strin
         Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
             val bmp = page
             if (bmp != null) Image(bmp.asImageBitmap(), contentDescription = stringResource(R.string.receipt), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-            else Text(stringResource(R.string.loading))
+            else Text(stringResource(if (failed) R.string.receipt_failed else R.string.loading), textAlign = TextAlign.Center)
         }
         if (t != null && p != null) Column(Modifier.navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { scope.launch { Actions.sendReceipt(ctx, t, p, s, h, toWhatsApp = true) } }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
@@ -742,7 +747,7 @@ fun ReceiptScreen(world: World, s: Settings, tenancyId: String, paymentId: Strin
             )
             if (t.tenant.phone2 != null) TextButton(onClick = {
                 scope.launch {
-                    val f = file ?: Actions.receiptFile(ctx, t, p, s)
+                    val f = file ?: runCatching { Actions.receiptFile(ctx, t, p, s) }.getOrNull() ?: return@launch
                     Share.shareFile(ctx, f, "application/pdf", Actions.receiptText(t, p, s, h), true, t.tenant.phone2)
                 }
             }) { Text(stringResource(R.string.also_send_parent)) }
