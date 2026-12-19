@@ -61,6 +61,7 @@ import java.time.YearMonth
 import com.kirayabook.app.data.today
 import com.kirayabook.app.container
 import com.kirayabook.app.data.newId
+import com.kirayabook.app.ui.theme.K
 
 fun expenseLabel(type: String): Int = when (runCatching { ExpenseType.valueOf(type) }.getOrDefault(ExpenseType.OTHER)) {
     ExpenseType.REPAIR -> R.string.exp_repair

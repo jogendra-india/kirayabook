@@ -57,6 +57,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import com.kirayabook.app.ui.theme.K
 
 /** Opens the system camera or the photo picker and saves the picture to files/photos. */
 class PhotoTaker(val camera: () -> Unit, val gallery: () -> Unit)
