@@ -83,6 +83,14 @@ class TestKirayaApp : KirayaApp() {
             PreferenceDataStoreFactory.create(produceFile = { File(filesDir, "test-${UUID.randomUUID()}.preferences_pb") }),
         ),
     )
+
+    // Robolectric ends the app after each test. Without this, the old app's live view kept
+    // querying its database while the next test started, and that query failed there
+    // ("Illegal connection pointer", reported as uncaught exceptions before the test).
+    override fun onTerminate() {
+        container.close()
+        super.onTerminate()
+    }
 }
 
 /**

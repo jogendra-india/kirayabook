@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /** Manual dependency container: one database, one repository, one settings store. */
@@ -35,6 +36,15 @@ class AppContainer(
 
     /** Screen stack, kept here so it survives the activity being recreated (language switch). */
     val nav = Nav()
+
+    /**
+     * Stops the live views and closes the database. Room's close waits for queries already
+     * running, so nothing touches the database afterwards. Tests call it when an app ends.
+     */
+    fun close() {
+        scope.cancel()
+        db.close()
+    }
 }
 
 open class KirayaApp : Application() {

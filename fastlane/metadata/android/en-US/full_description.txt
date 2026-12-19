@@ -1,0 +1,38 @@
+KirayaBook keeps the rent book for landlords and PG owners: rooms and flats, PG and hostel beds, tenants, rent, deposits and electricity, all on your phone.
+
+KNOW WHO HAS PAID
+The home screen shows this month's rent at a glance: who has paid, who is due soon and who is overdue. A morning notification lists today's dues.
+
+ONE-TAP REMINDERS
+Send a polite rent reminder on WhatsApp, with your UPI pay link and QR code, so tenants can pay in one tap. SMS is used when WhatsApp isn't installed. Money goes straight from the tenant to your bank; the app never touches it.
+
+RENT RECEIPTS
+Make a PDF rent receipt with your name, signature and logo, and share it in seconds. Receipt numbers run per financial year. Add your PAN for receipts tenants can use for HRA.
+
+ROOMS, FLATS AND PG BEDS
+Use one tenant per room or flat, or beds in shared PG rooms. Rent can be due on the same date for everyone or on each tenant's joining date, monthly, quarterly or yearly. The first month can be pro-rata.
+
+PAYMENTS THE WAY THEY HAPPEN
+Record UPI, cash, bank or cheque. Part payments, advances and deposits are handled, and payments settle the oldest dues first. Add late fees, monthly extras such as food or maintenance, and one-off charges.
+
+ELECTRICITY BY METER
+Enter one reading per room and the bill is split among the people in it, by days stayed or equally. A common meter for shared areas and meter changes are supported too.
+
+MOVE-IN TO MOVE-OUT
+Keep move-in dates, deposits, notice periods, a second contact number and document photos. Move a tenant to another room, and at move-out get a settlement with the deposit, deductions and notice shortfall, ready to share.
+
+REPORTS AND EXPENSES
+See each month and the whole financial year, record property expenses, see your profit, export a CSV, and make a year summary PDF for your taxes.
+
+PRIVATE BY DESIGN
+• No login, no account, no ads.
+• Everything stays on your phone. Nothing goes to any server.
+• Tenant ID numbers are stored encrypted.
+• Encrypted backup file with a 6-digit PIN, and restore on a new phone.
+• App lock with fingerprint or screen lock.
+• Undo after every save or delete.
+
+HINDI AND ENGLISH
+Use the app in English or Hindi and change it any time.
+
+Made for Indian landlords and PG owners. Free.

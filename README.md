@@ -24,20 +24,11 @@ None needed for the MVP. All data stays on the phone. Payments go directly from 
 
 ## Build
 
-The APK is built by GitHub Actions (`.github/workflows/build-apk.yml`) on every push to `main`. It runs the unit tests (`:rules:test`, `:app:testDebugUnitTest`), builds a release APK and publishes it as a GitHub release.
+GitHub Actions (`.github/workflows/build-apk.yml`) runs the unit tests (`:rules:test`, `:app:testDebugUnitTest`) on every push to `main` and publishes a debug-signed APK as a GitHub release, for quick testing.
 
-Signing uses these repository secrets, same names as the other apps:
+Release builds are signed on the developer's machine only; CI never holds the key. `D:\Android\build-app.ps1 kirayabook -Release` runs the tests and makes the signed APK and the Play AAB with the next versionCode. `app/build.gradle.kts` reads the key from `KB_KEYSTORE`, `KB_KEYSTORE_PASSWORD`, `KB_KEY_ALIAS` and `KB_KEY_PASSWORD`. Never commit a keystore or a password. A debug build cannot be updated by a release-signed one: uninstall once, after saving a backup file.
 
-| Secret | What |
-|---|---|
-| `KEYSTORE_BASE64` | release keystore, base64 |
-| `KEYSTORE_PASSWORD` | keystore password |
-| `KEY_ALIAS` | key alias |
-| `KEY_PASSWORD` | key password |
-
-Without them the workflow still builds, but the APK is debug-signed. A debug-signed build cannot later be updated in place by a release-signed one, so add the secrets before sharing the app widely.
-
-Local build: `./gradlew :rules:test :app:assembleDebug` (needs Android SDK 36).
+Play Store listing text and the App content answers: [play/README.md](play/README.md).
 
 ## Modules
 
