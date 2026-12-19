@@ -77,6 +77,8 @@ import com.kirayabook.app.MainActivity
 import com.kirayabook.app.R
 import com.kirayabook.app.container
 import com.kirayabook.app.data.BackupData
+import com.kirayabook.app.share.BackupIO
+import com.kirayabook.app.share.Photos
 import com.kirayabook.app.data.BackupFile
 import com.kirayabook.app.data.BadBackupException
 import com.kirayabook.app.data.PropertyEntity
@@ -103,6 +105,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 
 // ------------------------------------------------------------------------------- S16 more tab
 
@@ -115,6 +121,7 @@ fun MoreTab(world: World, s: Settings) {
         if (s.ownerName.isNotBlank()) Text(stringResource(R.string.namaste, s.ownerName), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(16.dp))
         MoreItem(Icons.Filled.BarChart, stringResource(R.string.reports)) { nav.push(Screen.Reports) }
+        MoreItem(Icons.AutoMirrored.Filled.ReceiptLong, stringResource(R.string.expenses)) { nav.push(Screen.Expenses) }
         MoreItem(Icons.Filled.Apartment, stringResource(R.string.properties)) { nav.push(Screen.Properties) }
         MoreItem(Icons.Filled.Settings, stringResource(R.string.settings)) { nav.push(Screen.Settings) }
         MoreItem(Icons.Filled.CloudUpload, stringResource(R.string.backup)) { nav.push(Screen.Backup) }
@@ -190,6 +197,8 @@ fun SettingsScreen(activity: MainActivity, world: World, s: Settings, property: 
                     undo?.show(savedMsg)
                 }
             }) { Text(stringResource(R.string.save)) }
+            ImageSetting(stringResource(R.string.signature), stringResource(R.string.signature_hint), s.signatureFile) { f -> scope.launch { c.settingsStore.setSignature(f) } }
+            ImageSetting(stringResource(R.string.logo), stringResource(R.string.logo_hint), s.logoFile) { f -> scope.launch { c.settingsStore.setLogo(f) } }
 
             SectionTitle(stringResource(R.string.upi_title))
             KCard(Modifier.fillMaxWidth(), onClick = { editUpi = true }) {
@@ -225,6 +234,17 @@ fun SettingsScreen(activity: MainActivity, world: World, s: Settings, property: 
                     }
                 },
                 6, 21, stringResource(R.string.summary_hour, hour),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.increase_reminder))
+                    Text(stringResource(R.string.increase_reminder_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                LabeledSwitch(s.increaseOn, { on -> scope.launch { c.settingsStore.setIncrease(on, s.increaseMonths) } }, stringResource(R.string.increase_reminder))
+            }
+            if (s.increaseOn) Stepper(
+                s.increaseMonths, { m -> scope.launch { c.settingsStore.setIncrease(true, m) } },
+                6, 24, pluralStringResource(R.plurals.increase_after, s.increaseMonths, s.increaseMonths),
             )
 
             SectionTitle(stringResource(R.string.security))
@@ -264,12 +284,32 @@ fun SettingsScreen(activity: MainActivity, world: World, s: Settings, property: 
                     scope.launch {
                         c.repo.deleteAll()
                         c.settingsStore.clearKeepLanguage()
+                        withContext(Dispatchers.IO) { Photos.purge(ctx, emptySet()) }
                         nav.home(0)
                     }
                 }) { Text(stringResource(R.string.delete), color = K.colors.overdue) }
             },
             dismissButton = { TextButton(onClick = { deleteAsk = false }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+/** Signature or logo for receipts: a picture from the camera or gallery, with remove. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ImageSetting(title: String, hint: String, file: String, onChange: (String) -> Unit) {
+    val taker = rememberPhotoTaker(png = true) { onChange(it) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (file.isNotBlank()) Thumb(file, 56.dp, label = title)
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = taker.camera) { Text(stringResource(R.string.camera)) }
+        OutlinedButton(onClick = taker.gallery) { Text(stringResource(R.string.gallery)) }
+        if (file.isNotBlank()) TextButton(onClick = { onChange("") }) { Text(stringResource(R.string.remove)) }
     }
 }
 
@@ -355,6 +395,7 @@ fun PropertyEditScreen(world: World, id: String) {
     var fixed by rememberSaveable { mutableStateOf(amountText(p.electricityFixedAmount)) }
     var split by rememberSaveable { mutableStateOf(p.electricitySplit) }
     var readingDay by rememberSaveable { mutableIntStateOf(p.readingDay) }
+    var common by rememberSaveable { mutableStateOf(p.commonMeter) }
     var archived by rememberSaveable { mutableStateOf(p.archived) }
     val saved = stringResource(R.string.saved)
     Column(Modifier.fillMaxSize().imePadding()) {
@@ -407,6 +448,13 @@ fun PropertyEditScreen(world: World, id: String) {
                     split, { split = it },
                 )
                 Stepper(readingDay, { readingDay = it }, 1, 28, stringResource(R.string.reading_day, readingDay))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.common_meter))
+                        Text(stringResource(R.string.common_meter_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    LabeledSwitch(common, { common = it }, stringResource(R.string.common_meter))
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.archive_property), Modifier.weight(1f))
@@ -422,6 +470,7 @@ fun PropertyEditScreen(world: World, id: String) {
                                 lateFeeType = lateType, lateFeeAmount = parseAmount(lateAmount) ?: 0, lateFeeCap = parseAmount(lateCap) ?: 0,
                                 electricityMode = elec, electricityRatePerUnit = ratePaise(rate) ?: p.electricityRatePerUnit,
                                 electricityFixedAmount = parseAmount(fixed) ?: 0, electricitySplit = split, readingDay = readingDay,
+                                commonMeter = common && elec == ElectricityMode.METER.name,
                                 archived = archived && world.liveIn(p.id).isEmpty(),
                             ),
                         )
@@ -492,7 +541,7 @@ fun BackupScreen(s: Settings, onBack: () -> Unit) {
         exportPin = null
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val bytes = withContext(Dispatchers.Default) { BackupFile.encode(c.repo.exportData(), pin) }
+            val bytes = withContext(Dispatchers.Default) { BackupFile.encode(BackupIO.full(ctx, c), pin) }
             withContext(Dispatchers.IO) { ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } }
             c.settingsStore.setLastExport(System.currentTimeMillis())
             undo?.show(savedMsg)
@@ -530,7 +579,7 @@ fun BackupScreen(s: Settings, onBack: () -> Unit) {
                 exportPin = pin
                 create.launch(fileName)
             } else scope.launch {
-                val bytes = withContext(Dispatchers.Default) { BackupFile.encode(c.repo.exportData(), pin) }
+                val bytes = withContext(Dispatchers.Default) { BackupFile.encode(BackupIO.full(ctx, c), pin) }
                 val f = withContext(Dispatchers.IO) { File(Share.shareDir(ctx), fileName).apply { writeBytes(bytes) } }
                 if (Share.shareFile(ctx, f, "application/octet-stream", fileName, false) != null) {
                     c.settingsStore.setLastExport(System.currentTimeMillis())
@@ -574,13 +623,13 @@ fun BackupScreen(s: Settings, onBack: () -> Unit) {
                     scope.launch {
                         // Keep a copy of what is on the phone now, in case the wrong file was picked.
                         withContext(Dispatchers.IO) {
-                            val current = c.repo.exportData()
+                            val current = BackupIO.full(ctx, c)
                             if (current.rowCount > 0) {
                                 val dir = File(ctx.filesDir, "backups").apply { mkdirs() }
                                 File(dir, "before_restore.kbk").writeBytes(BackupFile.encode(current, restorePin))
                             }
                         }
-                        c.repo.importData(data)
+                        withContext(Dispatchers.IO) { BackupIO.restore(ctx, c, data) }
                         c.repo.refresh()
                         c.settingsStore.setUpiAsked()
                         c.nav.home(0)
@@ -611,6 +660,8 @@ fun ReportsScreen(world: World, s: Settings, property: PropertyEntity?) {
     val pid = property?.id
     val perMonth = fyMonths.map { m -> m to world.monthSummary(pid, m).collected }
     val total = perMonth.sumOf { it.second }
+    val spent = fyMonths.map { m -> m to world.expensesOf(pid, m).sumOf { it.amount } }
+    val totalSpent = spent.sumOf { it.second }
     Column(Modifier.fillMaxSize()) {
         BackBar(stringResource(R.string.reports), { c.nav.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -629,6 +680,11 @@ fun ReportsScreen(world: World, s: Settings, property: PropertyEntity?) {
                         AmountLine(stringResource(R.string.report_received), rupees(m.received), color = K.colors.received)
                         AmountLine(stringResource(R.string.report_due), rupees(m.due), color = if (m.due > 0) K.colors.dueSoon else MaterialTheme.colorScheme.onSurface)
                         AmountLine(stringResource(R.string.report_collected), rupees(m.collected), strong = true)
+                        val pr = world.profit(p.id, ym)
+                        if (pr.spent > 0) {
+                            AmountLine(stringResource(R.string.total_spent), rupees(pr.spent), color = K.colors.overdue)
+                            AmountLine(stringResource(R.string.profit), rupees(pr.profit), strong = true)
+                        }
                     }
                 }
             }
@@ -642,6 +698,10 @@ fun ReportsScreen(world: World, s: Settings, property: PropertyEntity?) {
             Text(
                 (property?.name ?: "") + " · " + stringResource(R.string.year_total, rupees(total)),
                 style = MaterialTheme.typography.titleMedium, color = K.colors.received,
+            )
+            if (totalSpent > 0) Text(
+                stringResource(R.string.total_spent) + " " + rupees(totalSpent) + " · " + stringResource(R.string.profit) + " " + rupees(total - totalSpent),
+                style = MaterialTheme.typography.bodyMedium,
             )
             val max = perMonth.maxOfOrNull { it.second }?.takeIf { it > 0 } ?: 1L
             // Small phone or large font: when 12 month names don't fit under the bars, name
@@ -669,12 +729,17 @@ fun ReportsScreen(world: World, s: Settings, property: PropertyEntity?) {
             OutlinedButton(
                 onClick = {
                     scope.launch {
-                        val f = runCatching { withContext(Dispatchers.IO) { Pdf.yearSummary(ctx, fyLabel, perMonth, total, property?.name ?: "", s) } }.getOrNull() ?: return@launch
+                        val f = runCatching { withContext(Dispatchers.IO) { Pdf.yearSummary(ctx, fyLabel, perMonth, total, property?.name ?: "", s, spent) } }.getOrNull() ?: return@launch
                         Share.shareFile(ctx, f, "application/pdf", ctx.getString(R.string.pdf_year_title) + " " + fyLabel, false)
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.share_year_pdf)) }
+            OutlinedButton(
+                onClick = { scope.launch { CsvExport.share(ctx, world, pid, fyMonths, fyLabel) } },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.export_csv)) }
+            TextButton(onClick = { c.nav.push(Screen.Expenses) }) { Text(stringResource(R.string.expenses)) }
 
             val past = world.pastWithDues
             if (past.isNotEmpty()) {

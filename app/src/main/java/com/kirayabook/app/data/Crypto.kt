@@ -76,11 +76,30 @@ object FieldCrypto {
     }
 }
 
-/** Every table in one object (spec: manual backup file). */
+/** The owner's own details from Settings, so a new phone gets them back from the backup. */
+@Serializable
+data class OwnerBackup(
+    val name: String = "",
+    val phone: String = "",
+    val address: String = "",
+    val pan: String = "",
+    val upiVpa: String = "",
+    val upiPayee: String = "",
+    val receiptPrefix: String = "KB",
+    val reminderEn: String = "",
+    val reminderHi: String = "",
+    val signatureFile: String = "",
+    val logoFile: String = "",
+)
+
+/**
+ * Every table in one object (spec: manual backup file), plus the owner profile and the photo
+ * files themselves (file name to Base64 JPEG), so a restore on a new phone brings them back.
+ */
 @Serializable
 data class BackupData(
     val app: String = "kirayabook",
-    val schemaVersion: Int = 1,
+    val schemaVersion: Int = 2,
     val exportedAt: Long = 0,
     val properties: List<PropertyEntity> = emptyList(),
     val rooms: List<RoomEntity> = emptyList(),
@@ -96,11 +115,15 @@ data class BackupData(
     val bills: List<ElectricityBillEntity> = emptyList(),
     val settlements: List<SettlementEntity> = emptyList(),
     val messages: List<MessageLogEntity> = emptyList(),
+    val photos: List<PhotoEntity> = emptyList(),
+    val expenses: List<ExpenseEntity> = emptyList(),
+    val owner: OwnerBackup? = null,
+    val photoFiles: Map<String, String> = emptyMap(),
 ) {
     val rowCount: Int
         get() = properties.size + rooms.size + beds.size + tenants.size + tenancies.size + rentRates.size +
             recurring.size + charges.size + payments.size + depositTxns.size + readings.size + bills.size +
-            settlements.size + messages.size
+            settlements.size + messages.size + photos.size + expenses.size
 }
 
 class WrongPinException : Exception("wrong pin")

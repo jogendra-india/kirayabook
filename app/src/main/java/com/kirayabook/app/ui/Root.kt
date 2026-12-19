@@ -215,6 +215,7 @@ private fun Main(activity: MainActivity, world: World, s: Settings, onLanguage: 
         is Screen.Reminders -> RemindersScreen(world, s, top.propertyId)
         is Screen.Receipt -> ReceiptScreen(world, s, top.tenancyId, top.paymentId)
         Screen.Reports -> ReportsScreen(world, s, property)
+        Screen.Expenses -> ExpensesScreen(world, s, property)
         Screen.Settings -> SettingsScreen(activity, world, s, property, onLanguage, onLockTurnedOn)
         Screen.Backup -> BackupScreen(s, onBack = { nav.pop() })
         Screen.Properties -> PropertiesScreen(world, s)

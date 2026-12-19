@@ -53,12 +53,16 @@ data class NewTenant(
     val firstMonthFull: Boolean = false,
     val earlier: EarlierRent = EarlierRent.ALL_PAID,
     val earlierAmount: Long = 0,
+    /** 1 monthly, 3 quarterly, 6 half-yearly, 12 yearly. */
+    val cycleMonths: Int = 1,
 )
 
 data class ReadingInput(
     val roomId: String,
     val value: Double,
     val change: MeterChange? = null,
+    /** A meter photo already saved in files/photos. */
+    val photoFile: String? = null,
 )
 
 /** The whole database before a change, so Undo restores the exact prior state (AC-UX-7). */
@@ -124,6 +128,8 @@ class Repository(private val db: KirayaDb) {
             tenancies = views,
             readings = dao.readings().filter { it.deletedAt == null },
             bills = dao.bills().filter { it.deletedAt == null },
+            photos = dao.photos().filter { it.deletedAt == null },
+            expenses = dao.expenses().filter { it.deletedAt == null },
         )
     }
 
@@ -171,6 +177,7 @@ class Repository(private val db: KirayaDb) {
                     Recurring(it.id, ChargeType.valueOf(it.type), it.amount, it.note, it.startDate.date(), it.endDate?.date())
                 },
                 fixedElectricity = if (p.electricity == ElectricityMode.FIXED) p.electricityFixedAmount else null,
+                everyMonths = t.cycleMonths.coerceIn(1, 12),
             )
             if (terms.rates.isEmpty()) return@forEach
             ChargeGenerator.generate(terms, day, existingKeys).forEach { n ->
@@ -360,7 +367,8 @@ class Repository(private val db: KirayaDb) {
             notes = n.notes?.trim()?.ifBlank { null },
         )
         // Old move-in date: charges start from the period that contains today (spec: Earlier rent?).
-        val current = PeriodCalculator.periodContaining(n.moveIn, mode, dueDay, maxOf(day, n.moveIn))
+        val every = n.cycleMonths.coerceIn(1, 12)
+        val current = PeriodCalculator.periodContaining(n.moveIn, mode, dueDay, maxOf(day, n.moveIn), every)
         val chargeFrom = if (current.start > n.moveIn) current.start.toString() else null
         val tenancy = TenancyEntity(
             tenantId = tenant.id,
@@ -373,6 +381,7 @@ class Repository(private val db: KirayaDb) {
             depositAgreed = n.deposit,
             chargeFrom = chargeFrom,
             firstMonthFull = n.firstMonthFull,
+            cycleMonths = every,
         )
         db.withTransaction {
             dao.upsertTenant(tenant)
@@ -448,6 +457,7 @@ class Repository(private val db: KirayaDb) {
                 dao.upsertTenancy(t.copy(deletedAt = stamp, updatedAt = stamp))
                 dao.charges().filter { it.tenancyId == t.id }.forEach { dao.deleteCharge(it.id) }
                 dao.payments().filter { it.tenancyId == t.id }.forEach { dao.deletePayment(it.id) }
+                dao.photos().filter { it.ownerId == t.tenantId }.forEach { dao.deletePhoto(it.id) }
                 dao.tenants().firstOrNull { it.id == t.tenantId }?.let {
                     dao.upsertTenant(
                         it.copy(
@@ -679,6 +689,7 @@ class Repository(private val db: KirayaDb) {
         val readings = dao.readings().filter { it.deletedAt == null }
         val tenancies = dao.tenancies().filter { it.deletedAt == null }
         val beds = dao.beds()
+        val rooms = dao.rooms().filter { it.deletedAt == null }
         // Check every row first so nothing is saved when one is wrong (AC-20).
         inputs.forEach { inp ->
             val prev = readings.filter { it.roomId == inp.roomId }.maxWithOrNull(compareBy({ it.readingDate }, { it.createdAt }))
@@ -691,12 +702,17 @@ class Repository(private val db: KirayaDb) {
         db.withTransaction {
             inputs.forEach { inp ->
                 val prev = readings.filter { it.roomId == inp.roomId }.maxWithOrNull(compareBy({ it.readingDate }, { it.createdAt }))
-                dao.upsertReadings(listOf(MeterReadingEntity(roomId = inp.roomId, readingDate = date.toString(), value = inp.value)))
+                val reading = MeterReadingEntity(roomId = inp.roomId, readingDate = date.toString(), value = inp.value)
+                dao.upsertReadings(listOf(reading))
+                inp.photoFile?.let { dao.upsertPhotos(listOf(PhotoEntity(ownerType = PHOTO_READING, ownerId = reading.id, fileName = it))) }
                 if (prev == null) return@forEach
                 val units = (ElectricitySplitter.units(prev.value, inp.value, inp.change) as UnitsResult.Ok).units
                 val start = prev.readingDate.date()
                 val total = ElectricitySplitter.total(units, rate, fixed)
-                val roomBeds = beds.filter { it.roomId == inp.roomId }.map { it.id }.toSet()
+                // The common-area meter is shared by every bed of the property.
+                val common = isCommonMeter(inp.roomId)
+                val roomIds = if (common) rooms.filter { it.propertyId == property.id }.map { it.id }.toSet() else setOf(inp.roomId)
+                val roomBeds = beds.filter { it.roomId in roomIds }.map { it.id }.toSet()
                 // Everyone who slept in this room during the period, including those who have
                 // since moved to another room (their days here, not their whole tenancy).
                 val occ = tenancies.mapNotNull { t ->
@@ -716,7 +732,7 @@ class Repository(private val db: KirayaDb) {
                     charges += ChargeEntity(
                         tenancyId = s.tenancyId, type = ChargeType.ELECTRICITY.name, amount = s.amount,
                         periodStart = start.toString(), periodEnd = date.toString(),
-                        dueDate = date.plusDays(5).toString(), note = "${formatUnits(units)} units",
+                        dueDate = date.plusDays(5).toString(), note = (if (common) "$COMMON_AREA · " else "") + "${formatUnits(units)} units",
                         source = "AUTO", sourceKey = "EBILL:${bill.id}:${s.tenancyId}", electricityBillId = bill.id,
                     )
                 }
@@ -726,6 +742,33 @@ class Repository(private val db: KirayaDb) {
         refresh()
         return ReadingsResult.Saved(billCount, charges.size)
     }
+
+    // ---------------------------------------------------------------- photos and expenses
+
+    suspend fun addPhoto(ownerType: String, ownerId: String, fileName: String) {
+        dao.upsertPhotos(listOf(PhotoEntity(ownerType = ownerType, ownerId = ownerId, fileName = fileName)))
+        bump()
+    }
+
+    /** Soft delete, so Undo brings it back; the file stays until nothing points at it. */
+    suspend fun deletePhoto(p: PhotoEntity) {
+        dao.upsertPhotos(listOf(p.copy(deletedAt = now(), updatedAt = now())))
+        bump()
+    }
+
+    suspend fun saveExpense(e: ExpenseEntity) {
+        dao.upsertExpenses(listOf(e.copy(updatedAt = now())))
+        bump()
+    }
+
+    suspend fun deleteExpense(e: ExpenseEntity) {
+        dao.upsertExpenses(listOf(e.copy(deletedAt = now(), updatedAt = now())))
+        bump()
+    }
+
+    /** Every photo file any row points at, deleted rows included (they may come back with Undo). */
+    suspend fun referencedFiles(extra: Collection<String> = emptyList()): Set<String> =
+        (dao.photos().map { it.fileName } + extra).filter { it.isNotBlank() }.toSet()
 
     // ---------------------------------------------------------------- messages
 
@@ -760,6 +803,8 @@ class Repository(private val db: KirayaDb) {
             bills = keep(dao.bills()) { it.deletedAt },
             settlements = keep(dao.settlements()) { it.deletedAt },
             messages = keep(dao.messages()) { it.deletedAt },
+            photos = keep(dao.photos()) { it.deletedAt },
+            expenses = keep(dao.expenses()) { it.deletedAt },
         )
     }
 
@@ -793,10 +838,13 @@ class Repository(private val db: KirayaDb) {
             dao.upsertBills(data.bills)
             dao.upsertSettlements(data.settlements)
             dao.upsertMessages(data.messages)
+            dao.upsertPhotos(data.photos)
+            dao.upsertExpenses(data.expenses)
         }
     }
 
     private suspend fun clearTables() {
+        dao.clearPhotos(); dao.clearExpenses()
         dao.clearMessages(); dao.clearSettlements(); dao.clearBills(); dao.clearReadings(); dao.clearDepositTxns()
         dao.clearPayments(); dao.clearCharges(); dao.clearRecurring(); dao.clearRentRates(); dao.clearTenancies()
         dao.clearTenants(); dao.clearBeds(); dao.clearRooms(); dao.clearProperties()
@@ -812,6 +860,10 @@ class Repository(private val db: KirayaDb) {
         const val EARLIER_DUES = "Earlier dues"
         const val FROM_DEPOSIT = "From deposit"
         const val ADVANCE_RETURNED = "Advance returned"
+        const val COMMON_AREA = "Common area"
+        const val PHOTO_TENANT = "TENANT"
+        const val PHOTO_READING = "READING"
+        const val PHOTO_EXPENSE = "EXPENSE"
 
         fun formatUnits(u: Double): String =
             if (u == Math.floor(u)) u.toLong().toString() else String.format(java.util.Locale.US, "%.1f", u)

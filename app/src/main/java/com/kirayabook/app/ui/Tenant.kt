@@ -88,6 +88,12 @@ import com.kirayabook.rules.ProRata
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.kirayabook.app.share.Photos
 
 /** A screen that shows an ID number keeps screenshots off while it is open. */
 @Composable
@@ -136,6 +142,7 @@ fun TenantScreen(world: World, s: Settings, id: String) {
                 val item: @Composable (Int, () -> Unit) -> Unit = { label, onClick ->
                     DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { menu = false; onClick() })
                 }
+                item(R.string.monthly_statement) { dialog = "statement" }
                 if (!t.isEnded) {
                     item(R.string.edit_details) { nav.push(Screen.TenantForm(tenancyId = t.id)) }
                     item(R.string.add_charge) { charging = true }
@@ -166,6 +173,22 @@ fun TenantScreen(world: World, s: Settings, id: String) {
 
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
             item { TenantHeader(t, s, onReceived = { paying = true }) }
+            item {
+                val docs = world.photosOf(t.tenant.id)
+                val deletedPhoto = stringResource(R.string.photo_deleted)
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    PhotoStrip(
+                        stringResource(R.string.documents), if (docs.isEmpty()) stringResource(R.string.documents_hint) else null, docs,
+                        onAdd = { f -> scope.launch { c.repo.addPhoto(Repository.PHOTO_TENANT, t.tenant.id, f) } },
+                        onDelete = { p ->
+                            scope.launch {
+                                c.repo.deletePhoto(p)
+                                undo?.show(deletedPhoto, action = { c.repo.addPhoto(p.ownerType, p.ownerId, p.fileName) })
+                            }
+                        },
+                    )
+                }
+            }
             if (t.recurring.any { it.endDate == null }) item {
                 SectionTitle(stringResource(R.string.monthly_extras), Modifier.padding(horizontal = 16.dp))
                 t.recurring.filter { it.endDate == null }.forEach { r ->
@@ -206,12 +229,18 @@ fun TenantScreen(world: World, s: Settings, id: String) {
         "rent" -> ChangeRentDialog(t) { dialog = null }
         "notice" -> NoticeDialog(t) { dialog = null }
         "move" -> MoveDialog(world, t) { dialog = null }
+        "statement" -> StatementDialog(t, s) { dialog = null }
         "forever" -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text(stringResource(R.string.delete_forever)) },
             text = { Text(stringResource(R.string.delete_forever_body)) },
             confirmButton = {
-                TextButton(onClick = { dialog = null; scope.launch { c.repo.deleteEndedForever(t.id); nav.pop() } }) {
+                TextButton(onClick = { dialog = null; scope.launch {
+                    c.repo.deleteEndedForever(t.id)
+                    val st = c.settingsStore.get()
+                    withContext(Dispatchers.IO) { Photos.purge(ctx, c.repo.referencedFiles(listOf(st.signatureFile, st.logoFile))) }
+                    nav.pop()
+                } }) {
                     Text(stringResource(R.string.delete), color = K.colors.overdue)
                 }
             },
@@ -311,7 +340,7 @@ private fun ChargeRow(t: TenancyView, ch: ChargeEntity, day: LocalDate, onClick:
     }
     val sub = when {
         type == ChargeType.RENT || type == ChargeType.ELECTRICITY -> fmtPeriod(ch.periodStart.date(), ch.periodEnd.date(), h) +
-            (if (ch.note.isNotBlank() && type == ChargeType.ELECTRICITY) " · ${ch.note}" else "")
+            (if (ch.note.isNotBlank() && type == ChargeType.ELECTRICITY) " · ${electricityNote(ch.note)}" else "")
         ch.note.isNotBlank() && ch.note != Repository.EARLIER_DUES && ch.note != Repository.ADVANCE_RETURNED -> ch.note
         else -> fmtDate(ch.dueDate.date(), h)
     }
@@ -464,11 +493,11 @@ private fun PaymentActions(t: TenancyView, p: PaymentEntity, s: Settings, onDism
 }
 
 @Composable
-private fun ChangeRentDialog(t: TenancyView, onDismiss: () -> Unit) {
+fun ChangeRentDialog(t: TenancyView, suggested: Long? = null, onDismiss: () -> Unit) {
     val c = LocalContext.current.container
     val scope = rememberCoroutineScope()
-    var amount by remember { mutableStateOf(amountText(t.currentRent)) }
-    val next = remember { PeriodCalculator.periodContaining(t.startDate, t.cycle, t.tenancy.dueDay, today()).end.plusDays(1) }
+    var amount by remember { mutableStateOf(amountText(suggested ?: t.currentRent)) }
+    val next = remember { PeriodCalculator.periodContaining(t.startDate, t.cycle, t.tenancy.dueDay, today(), t.cycleMonths).end.plusDays(1) }
     var from by remember { mutableStateOf(next) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -488,6 +517,49 @@ private fun ChangeRentDialog(t: TenancyView, onDismiss: () -> Unit) {
             }) { Text(stringResource(R.string.save)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+/** Pick a month and share that month's statement PDF (version 1.1). */
+@Composable
+private fun StatementDialog(t: TenancyView, s: Settings, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val undo = LocalUndo.current
+    val h = hindi()
+    val failed = stringResource(R.string.receipt_failed)
+    var month by remember { mutableStateOf(YearMonth.from(today())) }
+    val first = YearMonth.from(t.startDate)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.monthly_statement)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(enabled = month > first, onClick = { month = month.minusMonths(1) }) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.prev_month))
+                    }
+                    Text(fmtMonth(month, h), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                    IconButton(enabled = month < YearMonth.from(today()), onClick = { month = month.plusMonths(1) }) {
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.next_month))
+                    }
+                }
+                val st = remember(month, t) { Actions.statement(ctx, t, month, h) }
+                Text(stringResource(R.string.statement_summary, rupees(st.charged), rupees(st.paid)), style = MaterialTheme.typography.bodyMedium)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                scope.launch { if (!Actions.shareStatement(ctx, t, month, s, h, toWhatsApp = true)) undo?.show(failed) }
+                onDismiss()
+            }) { Text(stringResource(R.string.send_whatsapp)) }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                scope.launch { if (!Actions.shareStatement(ctx, t, month, s, h, toWhatsApp = false)) undo?.show(failed) }
+                onDismiss()
+            }) { Text(stringResource(R.string.share)) }
+        },
     )
 }
 
@@ -646,6 +718,7 @@ fun TenantForm(world: World, s: Settings, tenancyId: String?, bedId: String?, cu
     var fullFirst by rememberSaveable { mutableStateOf(false) }
     var earlier by rememberSaveable { mutableStateOf(EarlierRent.ALL_PAID.name) }
     var earlierAmount by rememberSaveable { mutableStateOf("") }
+    var cycleMonths by rememberSaveable { mutableStateOf(editing?.cycleMonths ?: 1) }
     var tried by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var welcomeFor by remember { mutableStateOf<String?>(null) }
@@ -663,12 +736,20 @@ fun TenantForm(world: World, s: Settings, tenancyId: String?, bedId: String?, cu
     val moveInDate = moveIn.date()
     val mode = prop?.cycle ?: CycleMode.FIXED_DATE
     val due = dueDay.toIntOrNull()?.coerceIn(1, 28) ?: 5
-    val period = PeriodCalculator.periodContaining(moveInDate, mode, if (mode == CycleMode.FIXED_DATE) due else moveInDate.dayOfMonth, maxOf(today(), moveInDate))
+    val period = PeriodCalculator.periodContaining(moveInDate, mode, if (mode == CycleMode.FIXED_DATE) due else moveInDate.dayOfMonth, maxOf(today(), moveInDate), cycleMonths)
     val isOld = editing == null && period.start > moveInDate
     val partFirst = editing == null && !isOld && ProRata.firstMonthIsPart(mode, moveInDate)
 
     val phoneOk = Phone.isValid(phone)
     val errRequired = stringResource(R.string.err_required)
+    val pickContact = rememberContactPicker { n, p ->
+        phone = Phone.tenDigits(p) ?: p.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(16)
+        if (name.isBlank()) name = n.trim()
+    }
+    val pickEmergency = rememberContactPicker { n, p ->
+        emergencyPhone = Phone.tenDigits(p) ?: p
+        if (emergencyName.isBlank()) emergencyName = n.trim()
+    }
     Column(Modifier.fillMaxSize().imePadding()) {
         BackBar(stringResource(if (editing != null) R.string.edit_tenant else R.string.add_tenant), { nav.pop() })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -677,6 +758,7 @@ fun TenantForm(world: World, s: Settings, tenancyId: String?, bedId: String?, cu
                 phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(16) }, stringResource(R.string.phone) + " *",
                 keyboard = KeyboardType.Phone, error = if (tried && !phoneOk) stringResource(R.string.err_phone) else null,
                 supporting = stringResource(R.string.phone_hint),
+                trailing = { ContactButton(pickContact) },
             )
             if (editing == null) {
                 // Room and bed picker: only empty beds.
@@ -756,6 +838,16 @@ fun TenantForm(world: World, s: Settings, tenancyId: String?, bedId: String?, cu
                     } else {
                         Text(stringResource(R.string.due_rule_joining, moveInDate.dayOfMonth), style = MaterialTheme.typography.bodyMedium)
                     }
+                    Text(stringResource(R.string.rent_cycle), style = MaterialTheme.typography.labelLarge)
+                    ChoiceChips(
+                        listOf(1 to R.string.cycle_monthly, 3 to R.string.cycle_quarterly, 6 to R.string.cycle_half_yearly, 12 to R.string.cycle_yearly)
+                            .map { (n, l) -> n.toString() to stringResource(l) },
+                        cycleMonths.toString(), { cycleMonths = it.toInt() },
+                    )
+                    if (cycleMonths > 1 && rentPaise != null && rentPaise > 0) Text(
+                        stringResource(R.string.cycle_amount_line, rupees(rentPaise * cycleMonths), cycleMonths),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 } else {
                     MoneyField(deposit, { deposit = it }, stringResource(R.string.deposit_amount))
                 }
@@ -768,7 +860,10 @@ fun TenantForm(world: World, s: Settings, tenancyId: String?, bedId: String?, cu
                 )
                 if (idType.isNotBlank()) TextInput(idNumber, { idNumber = it }, stringResource(R.string.id_number), supporting = stringResource(R.string.id_number_hint))
                 TextInput(emergencyName, { emergencyName = it }, stringResource(R.string.emergency_name))
-                TextInput(emergencyPhone, { emergencyPhone = it }, stringResource(R.string.emergency_phone), keyboard = KeyboardType.Phone)
+                TextInput(
+                    emergencyPhone, { emergencyPhone = it }, stringResource(R.string.emergency_phone), keyboard = KeyboardType.Phone,
+                    trailing = { ContactButton(pickEmergency) },
+                )
                 TextInput(notes, { notes = it }, stringResource(R.string.notes), singleLine = false)
             }
             Spacer(Modifier.height(8.dp))
@@ -811,6 +906,7 @@ fun TenantForm(world: World, s: Settings, tenancyId: String?, bedId: String?, cu
                             firstMonthFull = fullFirst,
                             earlier = EarlierRent.valueOf(earlier),
                             earlierAmount = if (isOld) parseAmount(earlierAmount) ?: 0 else 0,
+                            cycleMonths = cycleMonths,
                         ),
                         s.receiptPrefix,
                     )

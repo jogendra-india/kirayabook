@@ -83,6 +83,8 @@ import com.kirayabook.rules.MeterChange
 import com.kirayabook.rules.UnitsResult
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import androidx.compose.material.icons.filled.PhotoCamera
+import com.kirayabook.app.data.commonMeterId
 
 /** "8.5" rupees per unit to paise. */
 fun ratePaise(text: String): Long? =
@@ -317,6 +319,15 @@ fun ReadingsScreen(world: World, s: Settings, propertyId: String) {
     val h = hindi()
     val p = world.property(propertyId) ?: return
     val rooms = world.roomsOf(p.id)
+    val roomWord = stringResource(R.string.room)
+    // One row per room meter, plus the shared common-area meter when the property has one.
+    val meters = rooms.map { MeterRow(it.room.id, roomWord + " " + it.room.name, it.occupants.size) } +
+        (if (p.commonMeter) listOf(MeterRow(commonMeterId(p.id), stringResource(R.string.common_area), rooms.sumOf { it.occupants.size })) else emptyList())
+    val meterPhotos = remember { mutableStateMapOf<String, String>() }
+    var photoFor by rememberSaveable { mutableStateOf<String?>(null) }
+    var viewing by remember { mutableStateOf<String?>(null) }
+    val taker = rememberPhotoTaker { name -> photoFor?.let { meterPhotos[it] = name }; photoFor = null }
+    val photoLabel = stringResource(R.string.meter_photo)
     var date by rememberSaveable { mutableStateOf(today().toString()) }
     var rate by rememberSaveable { mutableStateOf(rateText(p.electricityRatePerUnit)) }
     var fixed by rememberSaveable { mutableStateOf(amountText(p.electricityFixedAmount)) }
@@ -347,17 +358,17 @@ fun ReadingsScreen(world: World, s: Settings, propertyId: String) {
                     Text(stringResource(R.string.readings_help), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            items(rooms, key = { it.room.id }) { rv ->
-                val last = world.lastReading(rv.room.id)
-                val text = values[rv.room.id] ?: ""
+            items(meters, key = { it.id }) { rv ->
+                val last = world.lastReading(rv.id)
+                val text = values[rv.id] ?: ""
                 val cur = text.toDoubleOrNull()
-                val ch = changed[rv.room.id]
+                val ch = changed[rv.id]
                 val change = ch?.let { (a, b) -> val x = a.toDoubleOrNull(); val y = b.toDoubleOrNull(); if (x != null && y != null) MeterChange(x, y) else null }
                 val units = if (cur != null && last != null) ElectricitySplitter.units(last.value, cur, change) else null
                 Column(Modifier.padding(vertical = 10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.room) + " " + rv.room.name, style = MaterialTheme.typography.titleMedium)
+                            Text(rv.label, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 if (last == null) stringResource(R.string.first_reading_note)
                                 else stringResource(R.string.previous_reading, Repository.formatUnits(last.value), fmtShort(last.readingDate.date(), h)),
@@ -365,9 +376,9 @@ fun ReadingsScreen(world: World, s: Settings, propertyId: String) {
                             )
                         }
                         OutlinedTextField(
-                            text, { v -> values[rv.room.id] = v.filter { it.isDigit() || it == '.' }.take(9); tooLow = null },
+                            text, { v -> values[rv.id] = v.filter { it.isDigit() || it == '.' }.take(9); tooLow = null },
                             label = { Text(stringResource(R.string.current_reading)) }, singleLine = true,
-                            isError = tooLow == rv.room.id || units is UnitsResult.LowerThanPrevious,
+                            isError = tooLow == rv.id || units is UnitsResult.LowerThanPrevious,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                             modifier = Modifier.width(150.dp),
                         )
@@ -375,7 +386,7 @@ fun ReadingsScreen(world: World, s: Settings, propertyId: String) {
                     when (units) {
                         is UnitsResult.Ok -> {
                             val total = ElectricitySplitter.total(units.units, rateP, fixedP)
-                            val n = rv.occupants.size
+                            val n = rv.occupants
                             Text(
                                 stringResource(R.string.units_amount, Repository.formatUnits(units.units), rupees(total)) +
                                     if (n == 0) " · " + stringResource(R.string.owner_pays) else if (n > 1) " · " + stringResource(R.string.split_among, n) else "",
@@ -385,18 +396,25 @@ fun ReadingsScreen(world: World, s: Settings, propertyId: String) {
                         UnitsResult.LowerThanPrevious -> Text(stringResource(R.string.err_reading_low), color = K.colors.overdue, style = MaterialTheme.typography.bodySmall)
                         null -> {}
                     }
+                    val shot = meterPhotos[rv.id]
+                    if (shot != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Thumb(shot, 48.dp, Modifier.clickable(onClickLabel = photoLabel) { viewing = rv.id }, label = photoLabel)
+                        Text(photoLabel, style = MaterialTheme.typography.bodySmall)
+                    } else TextButton(onClick = { photoFor = rv.id; taker.camera() }) {
+                        Icon(Icons.Filled.PhotoCamera, null, Modifier.padding(end = 6.dp)); Text(photoLabel)
+                    }
                     if (last != null) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.meter_changed), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                        LabeledSwitch(ch != null, { on -> if (on) changed[rv.room.id] = "" to "0" else changed.remove(rv.room.id) }, stringResource(R.string.meter_changed))
+                        LabeledSwitch(ch != null, { on -> if (on) changed[rv.id] = "" to "0" else changed.remove(rv.id) }, stringResource(R.string.meter_changed))
                     }
                     if (ch != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
-                            ch.first, { v -> changed[rv.room.id] = v.filter { it.isDigit() || it == '.' } to ch.second },
+                            ch.first, { v -> changed[rv.id] = v.filter { it.isDigit() || it == '.' } to ch.second },
                             label = { Text(stringResource(R.string.old_meter_final)) }, singleLine = true, modifier = Modifier.weight(1f),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         )
                         OutlinedTextField(
-                            ch.second, { v -> changed[rv.room.id] = ch.first to v.filter { it.isDigit() || it == '.' } },
+                            ch.second, { v -> changed[rv.id] = ch.first to v.filter { it.isDigit() || it == '.' } },
                             label = { Text(stringResource(R.string.new_meter_start)) }, singleLine = true, modifier = Modifier.weight(1f),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         )
@@ -408,12 +426,12 @@ fun ReadingsScreen(world: World, s: Settings, propertyId: String) {
         Button(
             enabled = !busy,
             onClick = {
-                val inputs = rooms.mapNotNull { rv ->
-                    val v = values[rv.room.id]?.toDoubleOrNull() ?: return@mapNotNull null
-                    val ch = changed[rv.room.id]?.let { (a, b) ->
+                val inputs = meters.mapNotNull { rv ->
+                    val v = values[rv.id]?.toDoubleOrNull() ?: return@mapNotNull null
+                    val ch = changed[rv.id]?.let { (a, b) ->
                         val x = a.toDoubleOrNull(); val y = b.toDoubleOrNull(); if (x != null && y != null) MeterChange(x, y) else null
                     }
-                    ReadingInput(rv.room.id, v, ch)
+                    ReadingInput(rv.id, v, ch, meterPhotos[rv.id])
                 }
                 if (inputs.isEmpty()) { undo?.show(nothing); return@Button }
                 busy = true
@@ -434,4 +452,7 @@ fun ReadingsScreen(world: World, s: Settings, propertyId: String) {
             modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp).height(56.dp),
         ) { Text(stringResource(R.string.create_bills), style = MaterialTheme.typography.titleMedium) }
     }
+    viewing?.let { id -> meterPhotos[id]?.let { name -> PhotoViewer(name, { viewing = null }) { meterPhotos.remove(id); viewing = null } } }
 }
+
+private data class MeterRow(val id: String, val label: String, val occupants: Int)

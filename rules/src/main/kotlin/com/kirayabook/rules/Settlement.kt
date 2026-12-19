@@ -76,11 +76,14 @@ object SettlementCalculator {
     }
 
     /**
-     * The last rent amount for a tenancy leaving on [leaving] whose last period is [period].
+     * The last rent amount for a tenancy leaving on [leaving] whose last period is [period];
+     * [rent] is the full amount for that period (monthly rent × months).
      * Fixed date: pro-rata by default; joining date: full by default. [prorate] flips the default.
      */
     fun finalRent(rent: Long, mode: CycleMode, period: Period, leaving: LocalDate, prorate: Boolean): Long {
         if (!prorate) return rent
+        // A quarterly or yearly block: rent for the days stayed out of the block's days.
+        if (period.months > 1) return if (leaving >= period.end) rent else ProRata.lastPeriodJoining(rent, period, leaving)
         return when (mode) {
             CycleMode.FIXED_DATE -> if (leaving >= period.end) rent else ProRata.lastMonthFixed(rent, period.start, leaving)
             CycleMode.JOINING_DATE -> if (leaving >= period.end) rent else ProRata.lastPeriodJoining(rent, period, leaving)

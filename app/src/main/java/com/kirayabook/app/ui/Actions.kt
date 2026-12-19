@@ -101,9 +101,18 @@ object Actions {
         return true
     }
 
-    fun dueRule(ctx: Context, t: TenancyView): String =
-        if (t.cycle == CycleMode.FIXED_DATE) ctx.getString(R.string.due_rule_fixed, t.tenancy.dueDay)
+    fun dueRule(ctx: Context, t: TenancyView): String {
+        val rule = if (t.cycle == CycleMode.FIXED_DATE) ctx.getString(R.string.due_rule_fixed, t.tenancy.dueDay)
         else ctx.getString(R.string.due_rule_joining, t.startDate.dayOfMonth)
+        return if (t.cycleMonths > 1) ctx.getString(cycleLabel(t.cycleMonths)) + " · " + rule else rule
+    }
+
+    fun cycleLabel(months: Int): Int = when (months) {
+        3 -> R.string.cycle_quarterly
+        6 -> R.string.cycle_half_yearly
+        12 -> R.string.cycle_yearly
+        else -> R.string.cycle_monthly
+    }
 
     suspend fun welcome(ctx: Context, t: TenancyView, s: Settings, hindi: Boolean): Boolean {
         val tpl = if (hindi) MessageComposer.WELCOME_HI else MessageComposer.WELCOME_EN
@@ -175,5 +184,35 @@ object Actions {
         val ch = Share.shareFile(ctx, f, "application/pdf", text, true, t.tenant.phone) ?: return false
         ctx.container.repo.logMessage(t.id, "SETTLEMENT", ch.name)
         return true
+    }
+
+    /** The month's charges and payments for one tenant, labelled in the app's language. */
+    fun statement(ctx: Context, t: TenancyView, month: java.time.YearMonth, hindi: Boolean): com.kirayabook.rules.Statement =
+        com.kirayabook.rules.Statements.build(
+            month,
+            t.charges.map { ch ->
+                val type = ChargeType.valueOf(ch.type)
+                val base = when (ch.note) {
+                    com.kirayabook.app.data.Repository.EARLIER_DUES -> ctx.getString(R.string.earlier_dues)
+                    com.kirayabook.app.data.Repository.ADVANCE_RETURNED -> ctx.getString(R.string.advance_returned)
+                    else -> ctx.getString(chargeLabel(type))
+                }
+                val extra = if (type == ChargeType.RENT || type == ChargeType.ELECTRICITY) " " + fmtPeriod(ch.periodStart.date(), ch.periodEnd.date(), hindi) else ""
+                com.kirayabook.rules.StatementCharge(ch.dueDate.date(), base + extra, ch.amount, ch.waived)
+            },
+            t.payments.map { p ->
+                com.kirayabook.rules.StatementPayment(
+                    p.paidOn.date(),
+                    ctx.getString(R.string.received) + " · " + ctx.getString(modeLabel(p.mode)) + if (p.receiptNo.isNotBlank()) " · ${p.receiptNo}" else "",
+                    p.amount,
+                )
+            },
+        )
+
+    suspend fun shareStatement(ctx: Context, t: TenancyView, month: java.time.YearMonth, s: Settings, hindi: Boolean, toWhatsApp: Boolean): Boolean {
+        val st = statement(ctx, t, month, hindi)
+        val f = runCatching { withContext(Dispatchers.IO) { Pdf.statement(ctx, t, st, s) } }.getOrElse { return false }
+        val text = ctx.getString(R.string.statement_share_text, fmtMonth(month, hindi))
+        return Share.shareFile(ctx, f, "application/pdf", text, toWhatsApp, if (toWhatsApp) t.tenant.phone else null) != null
     }
 }

@@ -26,6 +26,8 @@ interface KirayaDao {
     @Query("SELECT * FROM electricity_bill") suspend fun bills(): List<ElectricityBillEntity>
     @Query("SELECT * FROM settlement") suspend fun settlements(): List<SettlementEntity>
     @Query("SELECT * FROM message_log") suspend fun messages(): List<MessageLogEntity>
+    @Query("SELECT * FROM photo") suspend fun photos(): List<PhotoEntity>
+    @Query("SELECT * FROM expense") suspend fun expenses(): List<ExpenseEntity>
 
     @Query("SELECT sourceKey FROM charge WHERE tenancyId = :tenancyId AND sourceKey IS NOT NULL")
     suspend fun chargeKeys(tenancyId: String): List<String>
@@ -57,6 +59,8 @@ interface KirayaDao {
     @Upsert suspend fun upsertPayments(v: List<PaymentEntity>)
     @Upsert suspend fun upsertSettlements(v: List<SettlementEntity>)
     @Upsert suspend fun upsertMessages(v: List<MessageLogEntity>)
+    @Upsert suspend fun upsertPhotos(v: List<PhotoEntity>)
+    @Upsert suspend fun upsertExpenses(v: List<ExpenseEntity>)
 
     @Query("DELETE FROM property") suspend fun clearProperties()
     @Query("DELETE FROM room") suspend fun clearRooms()
@@ -72,9 +76,12 @@ interface KirayaDao {
     @Query("DELETE FROM electricity_bill") suspend fun clearBills()
     @Query("DELETE FROM settlement") suspend fun clearSettlements()
     @Query("DELETE FROM message_log") suspend fun clearMessages()
+    @Query("DELETE FROM photo") suspend fun clearPhotos()
+    @Query("DELETE FROM expense") suspend fun clearExpenses()
 
     @Query("DELETE FROM charge WHERE id = :id") suspend fun deleteCharge(id: String)
     @Query("DELETE FROM payment WHERE id = :id") suspend fun deletePayment(id: String)
+    @Query("DELETE FROM photo WHERE id = :id") suspend fun deletePhoto(id: String)
 }
 
 @Database(
@@ -82,9 +89,9 @@ interface KirayaDao {
         PropertyEntity::class, RoomEntity::class, BedEntity::class, TenantEntity::class, TenancyEntity::class,
         RentRateEntity::class, RecurringChargeEntity::class, ChargeEntity::class, PaymentEntity::class,
         DepositTxnEntity::class, MeterReadingEntity::class, ElectricityBillEntity::class, SettlementEntity::class,
-        MessageLogEntity::class,
+        MessageLogEntity::class, PhotoEntity::class, ExpenseEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class KirayaDb : RoomDatabase() {
@@ -100,8 +107,27 @@ abstract class KirayaDb : RoomDatabase() {
             }
         }
 
-        fun build(context: Context): KirayaDb =
-            Room.databaseBuilder(context, KirayaDb::class.java, NAME).addMigrations(MIGRATION_1_2).build()
+        /** v3: quarterly/yearly cycles, common-area meter, photos and expenses (version 1.1 features). */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tenancy ADD COLUMN cycleMonths INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE property ADD COLUMN commonMeter INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `photo` (`id` TEXT NOT NULL, `ownerType` TEXT NOT NULL, `ownerId` TEXT NOT NULL, " +
+                        "`fileName` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `deletedAt` INTEGER, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_photo_ownerId` ON `photo` (`ownerId`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `expense` (`id` TEXT NOT NULL, `propertyId` TEXT NOT NULL, `date` TEXT NOT NULL, " +
+                        "`type` TEXT NOT NULL, `amount` INTEGER NOT NULL, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, " +
+                        "`updatedAt` INTEGER NOT NULL, `deletedAt` INTEGER, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_expense_propertyId_date` ON `expense` (`propertyId`, `date`)")
+            }
+        }
+
+        fun build(context: Context, name: String = NAME): KirayaDb =
+            Room.databaseBuilder(context, KirayaDb::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
 
         fun inMemory(context: Context): KirayaDb =
             Room.inMemoryDatabaseBuilder(context, KirayaDb::class.java).allowMainThreadQueries().build()

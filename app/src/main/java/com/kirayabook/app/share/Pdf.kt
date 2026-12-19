@@ -1,7 +1,9 @@
 package com.kirayabook.app.share
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.RectF
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -22,6 +24,7 @@ import com.kirayabook.app.ui.modeLabel
 import com.kirayabook.rules.AmountInWords
 import com.kirayabook.rules.ChargeType
 import com.kirayabook.rules.Money
+import com.kirayabook.rules.Statement
 import java.io.File
 import java.io.FileOutputStream
 import java.time.YearMonth
@@ -57,10 +60,11 @@ object Pdf {
 
         private fun ensure(space: Float) { if (y + space > height - margin) newPage() }
 
-        fun header(title: String, sub: String?) {
+        fun header(title: String, sub: String?, logo: Bitmap? = null) {
             val bar = Paint().apply { color = TEAL }
             c.drawRect(0f, 0f, width.toFloat(), 64f, bar)
-            c.drawText(title, margin, 42f, paint(22f, true, Color.WHITE))
+            val x = logo?.let { logo(it) } ?: margin
+            c.drawText(title, x, 42f, paint(22f, true, Color.WHITE))
             if (sub != null) {
                 val p = paint(11f, false, Color.WHITE)
                 c.drawText(sub, width - margin - p.measureText(sub), 40f, p)
@@ -110,6 +114,52 @@ object Pdf {
 
         fun space(h: Float) { y += h }
 
+        /** A picture (signature) at the right edge, [boxH] tall, keeping its shape. */
+        fun imageRight(b: Bitmap, boxW: Float, boxH: Float) {
+            ensure(boxH + 6f)
+            val scale = minOf(boxW / b.width, boxH / b.height)
+            val w = b.width * scale
+            val h = b.height * scale
+            val left = width - margin - w
+            c.drawBitmap(b, null, RectF(left, y, left + w, y + h), Paint(Paint.FILTER_BITMAP_FLAG))
+            y += h + 4f
+        }
+
+        /** Right-aligned small text, used under the signature. */
+        fun textRight(s: String, size: Float = 10f, color: Int = GREY) {
+            val p = paint(size, false, color)
+            ensure(size + 6f)
+            y += size
+            c.drawText(s, width - margin - p.measureText(s), y, p)
+            y += 6f
+        }
+
+        /** A logo in the header bar, at its left, before the title. Returns the x where the title starts. */
+        fun logo(b: Bitmap): Float {
+            val h = 44f
+            val w = b.width * (h / b.height)
+            c.drawBitmap(b, null, RectF(margin, 10f, margin + w, 10f + h), Paint(Paint.FILTER_BITMAP_FLAG))
+            return margin + w + 10f
+        }
+
+        /** Four columns: date, what, charged, paid (monthly statement). */
+        fun cols(a: String, b: String, cc: String, d: String, isBold: Boolean = false) {
+            val p = paint(10f, isBold, INK)
+            val gp = paint(10f, isBold, if (isBold) INK else GREY)
+            ensure(18f)
+            y += 11f
+            val right = width - margin
+            c.drawText(a, margin, y, gp)
+            // Clip long labels so they never run into the money columns.
+            var label = b
+            val maxW = right - 150f - (margin + 70f)
+            while (label.length > 3 && p.measureText(label) > maxW) label = label.dropLast(2) + "…"
+            c.drawText(label, margin + 70f, y, p)
+            c.drawText(cc, right - 80f - p.measureText(cc), y, p)
+            c.drawText(d, right - p.measureText(d), y, p)
+            y += 7f
+        }
+
         fun bar(label: String, value: String, fraction: Float) {
             ensure(24f)
             val lp = paint(10f, false, GREY)
@@ -140,6 +190,21 @@ object Pdf {
     private val RED = Color.parseColor("#DC2626")
     private val LINE = Color.parseColor("#E2E1DA")
 
+    private fun logoOf(ctx: Context, s: Settings): Bitmap? = if (s.logoFile.isBlank()) null else Photos.load(ctx, s.logoFile, 300)
+
+    /** Owner name, PAN, address and the signature picture when set (spec: Receipts). */
+    private fun ownerBlock(ctx: Context, w: Writer, s: Settings, withPan: Boolean = true) {
+        if (s.ownerName.isNotBlank()) w.row(ctx.getString(R.string.pdf_owner), s.ownerName.trim(), isBold = true)
+        if (withPan && s.pan.isNotBlank()) w.row(ctx.getString(R.string.pdf_pan), s.pan)
+        if (s.ownerAddress.isNotBlank()) w.text(s.ownerAddress, size = 10f, color = GREY)
+        val sig = if (s.signatureFile.isBlank()) null else Photos.load(ctx, s.signatureFile, 600)
+        if (sig != null) {
+            w.space(6f)
+            w.imageRight(sig, 140f, 50f)
+            w.textRight(ctx.getString(R.string.pdf_signature))
+        }
+    }
+
     private fun safe(s: String) = s.replace(Regex("[^\\p{L}\\p{N}_-]+"), "_").trim('_').ifBlank { "tenant" }
 
     fun receiptFile(ctx: Context, p: PaymentEntity, name: String): File {
@@ -151,7 +216,7 @@ object Pdf {
     fun receipt(ctx: Context, t: TenancyView, p: PaymentEntity, s: Settings): File {
         val hi = s.isHindi
         val w = Writer(ctx, 420, 595)
-        w.header(ctx.getString(R.string.pdf_receipt_title), p.receiptNo)
+        w.header(ctx.getString(R.string.pdf_receipt_title), p.receiptNo, logoOf(ctx, s))
         w.row(ctx.getString(R.string.pdf_receipt_no), p.receiptNo, isBold = true)
         w.row(ctx.getString(R.string.pdf_date), fmtDate(p.paidOn.date(), hi))
         w.row(ctx.getString(R.string.pdf_received_from), t.name, isBold = true)
@@ -172,9 +237,7 @@ object Pdf {
         val addr = listOf(t.property.address, t.property.city).filter { it.isNotBlank() }.joinToString(", ")
         if (addr.isNotBlank()) w.text(addr, size = 10f, color = GREY)
         w.line()
-        if (s.ownerName.isNotBlank()) w.row(ctx.getString(R.string.pdf_owner), s.ownerName.trim(), isBold = true)
-        if (s.pan.isNotBlank()) w.row(ctx.getString(R.string.pdf_pan), s.pan)
-        if (s.ownerAddress.isNotBlank()) w.text(s.ownerAddress, size = 10f, color = GREY)
+        ownerBlock(ctx, w, s)
         w.space(10f)
         w.text(ctx.getString(R.string.pdf_computer_generated), size = 9f, color = GREY)
         return w.save(receiptFile(ctx, p, t.name))
@@ -184,7 +247,7 @@ object Pdf {
     fun settlement(ctx: Context, t: TenancyView, plan: SettlementPlan, s: Settings): File {
         val hi = s.isHindi
         val w = Writer(ctx, 595, 842)
-        w.header(ctx.getString(R.string.pdf_settlement_title), fmtDate(plan.leaving, hi))
+        w.header(ctx.getString(R.string.pdf_settlement_title), fmtDate(plan.leaving, hi), logoOf(ctx, s))
         w.row(ctx.getString(R.string.pdf_tenant), t.name, isBold = true)
         w.row(ctx.getString(R.string.pdf_room), t.placeLabel + " · " + t.property.name)
         w.row(ctx.getString(R.string.pdf_moved_in), fmtDate(t.startDate, hi))
@@ -203,7 +266,7 @@ object Pdf {
             w.row(ctx.getString(R.string.pdf_refund), Money.format(plan.refund), isBold = true, size = 16f, color = GREEN)
         }
         w.space(12f)
-        if (s.ownerName.isNotBlank()) w.row(ctx.getString(R.string.pdf_owner), s.ownerName.trim())
+        ownerBlock(ctx, w, s, withPan = false)
         w.space(10f)
         w.text(ctx.getString(R.string.pdf_computer_generated), size = 9f, color = GREY)
         val f = File(File(ctx.filesDir, "receipts/${plan.leaving.year}"), "Settlement_${safe(t.name)}_${plan.leaving}.pdf")
@@ -211,10 +274,13 @@ object Pdf {
     }
 
     /** Year in review: rent received per month of the financial year (S15). */
-    fun yearSummary(ctx: Context, fyLabel: String, months: List<Pair<YearMonth, Long>>, total: Long, propertyName: String, s: Settings): File {
+    fun yearSummary(
+        ctx: Context, fyLabel: String, months: List<Pair<YearMonth, Long>>, total: Long, propertyName: String, s: Settings,
+        spent: List<Pair<YearMonth, Long>> = emptyList(),
+    ): File {
         val hi = s.isHindi
         val w = Writer(ctx, 595, 842)
-        w.header(ctx.getString(R.string.pdf_year_title), fyLabel)
+        w.header(ctx.getString(R.string.pdf_year_title), fyLabel, logoOf(ctx, s))
         w.row(ctx.getString(R.string.pdf_property), propertyName)
         if (s.ownerName.isNotBlank()) w.row(ctx.getString(R.string.pdf_owner), s.ownerName.trim())
         if (s.pan.isNotBlank()) w.row(ctx.getString(R.string.pdf_pan), s.pan)
@@ -223,9 +289,52 @@ object Pdf {
         months.forEach { (m, v) -> w.bar(fmtMonth(m, hi), Money.format(v), v.toFloat() / max) }
         w.line()
         w.row(ctx.getString(R.string.pdf_year_total), Money.format(total), isBold = true, size = 16f, color = GREEN)
+        val spentTotal = spent.sumOf { it.second }
+        if (spentTotal > 0) {
+            w.space(6f)
+            w.text(ctx.getString(R.string.expenses), size = 13f, isBold = true)
+            spent.filter { it.second > 0 }.forEach { (m, v) -> w.row(fmtMonth(m, hi), Money.format(v)) }
+            w.row(ctx.getString(R.string.total_spent), Money.format(spentTotal), isBold = true)
+            w.line()
+            w.row(ctx.getString(R.string.profit), Money.format(total - spentTotal), isBold = true, size = 16f, color = if (total >= spentTotal) GREEN else RED)
+        }
         w.text(ctx.getString(R.string.pdf_year_note), size = 9f, color = GREY)
         w.space(10f)
         w.text(ctx.getString(R.string.pdf_computer_generated), size = 9f, color = GREY)
         return w.save(File(File(ctx.cacheDir, "share"), "Rent_income_${fyLabel}.pdf"))
     }
+
+    /** Monthly statement per tenant (version 1.1): opening balance, the month's lines, closing balance. */
+    fun statement(ctx: Context, t: TenancyView, st: Statement, s: Settings): File {
+        val hi = s.isHindi
+        val w = Writer(ctx, 595, 842)
+        w.header(ctx.getString(R.string.pdf_statement_title), fmtMonth(st.month, hi), logoOf(ctx, s))
+        w.row(ctx.getString(R.string.pdf_tenant), t.name, isBold = true)
+        w.row(ctx.getString(R.string.pdf_room), t.placeLabel + " · " + t.property.name)
+        w.line()
+        w.row(ctx.getString(R.string.pdf_opening), balanceText(ctx, st.opening))
+        w.space(4f)
+        w.cols(ctx.getString(R.string.pdf_date), ctx.getString(R.string.pdf_details), ctx.getString(R.string.pdf_charged), ctx.getString(R.string.pdf_paid), isBold = true)
+        if (st.lines.isEmpty()) w.text(ctx.getString(R.string.pdf_nothing_this_month), size = 10f, color = GREY)
+        st.lines.forEach { l ->
+            w.cols(fmtShortDate(l.date, hi), l.label, if (l.charge > 0) Money.format(l.charge) else "", if (l.paid > 0) Money.format(l.paid) else "")
+        }
+        w.line()
+        w.row(ctx.getString(R.string.pdf_charged_month), Money.format(st.charged))
+        w.row(ctx.getString(R.string.pdf_paid_month), Money.format(st.paid))
+        w.row(ctx.getString(R.string.pdf_closing), balanceText(ctx, st.closing), isBold = true, size = 15f, color = if (st.closing > 0) RED else GREEN)
+        w.space(12f)
+        ownerBlock(ctx, w, s, withPan = false)
+        w.space(10f)
+        w.text(ctx.getString(R.string.pdf_computer_generated), size = 9f, color = GREY)
+        return w.save(File(File(ctx.cacheDir, "share"), "Statement_${safe(t.name)}_${st.month}.pdf"))
+    }
+
+    private fun balanceText(ctx: Context, v: Long): String = when {
+        v > 0 -> ctx.getString(R.string.amount_due, Money.format(v))
+        v < 0 -> ctx.getString(R.string.advance_amount, Money.format(-v))
+        else -> ctx.getString(R.string.all_clear)
+    }
+
+    private fun fmtShortDate(d: java.time.LocalDate, hi: Boolean) = com.kirayabook.app.ui.fmtShort(d, hi)
 }

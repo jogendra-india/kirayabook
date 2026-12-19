@@ -82,6 +82,7 @@ import com.kirayabook.rules.RowStatus
 import com.kirayabook.rules.Summaries
 import kotlinx.coroutines.launch
 import java.time.YearMonth
+import com.kirayabook.rules.RentIncrease
 
 private enum class Filter { DUE, ALL, RECEIVED }
 
@@ -145,6 +146,9 @@ fun HomeTab(world: World, s: Settings, property: PropertyEntity?) {
         }
     }
 
+    var raising by remember { mutableStateOf<Pair<String, Long>?>(null) }
+    raising?.let { (id, amt) -> world.tenancy(id)?.let { ChangeRentDialog(it, amt) { raising = null } } }
+
     val rows = tenants
         .filter { q -> query.isBlank() || q.name.contains(query, true) || q.placeLabel.contains(query, true) || q.tenant.phone.contains(query) }
         .filter {
@@ -172,6 +176,26 @@ fun HomeTab(world: World, s: Settings, property: PropertyEntity?) {
             val remind = toRemind(world, property.id)
             if (remind.isNotEmpty()) item {
                 Banner("💬", pluralStringResource(R.plurals.banner_reminders, remind.size, remind.size)) { nav.push(Screen.Reminders(property.id)) }
+            }
+            val increase = if (s.increaseOn) world.increaseDue(property.id, day, s.increaseMonths, s.increaseSnoozed) else emptyList()
+            increase.firstOrNull()?.let { t ->
+                item(key = "increase") {
+                    val suggested = RentIncrease.raised(t.currentRent, 5)
+                    KCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text("📈 " + stringResource(R.string.increase_title, t.name), style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                stringResource(R.string.increase_body, fmtShort(t.lastRentChange, h), rupees(t.currentRent), rupees(suggested)),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            if (increase.size > 1) Text(stringResource(R.string.increase_more, increase.size - 1), style = MaterialTheme.typography.bodySmall)
+                            Row {
+                                TextButton(onClick = { raising = t.id to suggested }) { Text(stringResource(R.string.change_rent)) }
+                                TextButton(onClick = { scope.launch { c.settingsStore.snoozeIncrease(t.increaseKey) } }) { Text(stringResource(R.string.not_now)) }
+                            }
+                        }
+                    }
+                }
             }
             val monthNo = day.year * 100 + day.monthValue
             val backupOld = s.lastExportAt == 0L || s.lastExportAt.istDate().plusDays(30).isBefore(day)

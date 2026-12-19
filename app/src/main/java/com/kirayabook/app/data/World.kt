@@ -7,6 +7,10 @@ import com.kirayabook.rules.ChargeType
 import com.kirayabook.rules.CycleMode
 import com.kirayabook.rules.Deposit
 import com.kirayabook.rules.ElectricityMode
+import com.kirayabook.rules.ExpenseIn
+import com.kirayabook.rules.Profit
+import com.kirayabook.rules.Profits
+import com.kirayabook.rules.RentIncrease
 import com.kirayabook.rules.LateFeeRule
 import com.kirayabook.rules.LateFeeType
 import com.kirayabook.rules.MonthSummary
@@ -108,8 +112,18 @@ data class TenancyView(
 
     val lastPayment: PaymentEntity? get() = (payments + depositPayments).maxWithOrNull(compareBy({ it.paidOn }, { it.createdAt }))
 
+    /** 1 monthly, 3 quarterly, 6 half-yearly, 12 yearly. */
+    val cycleMonths: Int get() = tenancy.cycleMonths.coerceIn(1, 12)
+
     fun currentPeriodStart(day: LocalDate) =
-        PeriodCalculator.periodContaining(startDate, cycle, tenancy.dueDay, day).start
+        PeriodCalculator.periodContaining(startDate, cycle, tenancy.dueDay, day, cycleMonths).start
+
+    /** The day the rent last changed, or the move-in day. */
+    val lastRentChange: LocalDate
+        get() = rates.maxOfOrNull { it.effectiveFrom }?.date()?.let { maxOf(it, startDate) } ?: startDate
+
+    /** Key for "Not now" on the rent increase reminder; a new rate makes a new key. */
+    val increaseKey: String get() = "$id:$lastRentChange"
 }
 
 data class RoomView(
@@ -130,6 +144,8 @@ data class World(
     val tenancies: List<TenancyView>,
     val readings: List<MeterReadingEntity>,
     val bills: List<ElectricityBillEntity>,
+    val photos: List<PhotoEntity> = emptyList(),
+    val expenses: List<ExpenseEntity> = emptyList(),
 ) {
     val activeProperties: List<PropertyEntity> get() = properties.filter { !it.archived }
     val live: List<TenancyView> get() = tenancies.filter { !it.isEnded }
@@ -166,6 +182,23 @@ data class World(
         readings.filter { it.roomId == roomId }.maxWithOrNull(compareBy({ it.readingDate }, { it.createdAt }))
 
     fun billsFor(roomId: String) = bills.filter { it.roomId == roomId }.sortedByDescending { it.periodEnd }
+
+    fun photosOf(ownerId: String) = photos.filter { it.ownerId == ownerId }.sortedBy { it.createdAt }
+
+    fun expensesOf(propertyId: String?, month: YearMonth? = null) = expenses
+        .filter { (propertyId == null || it.propertyId == propertyId) && (month == null || YearMonth.from(it.date.date()) == month) }
+        .sortedWith(compareByDescending<ExpenseEntity> { it.date }.thenByDescending { it.createdAt })
+
+    fun profit(propertyId: String?, month: YearMonth): Profit {
+        val ts = tenancies.filter { propertyId == null || it.property.id == propertyId }
+        return Profits.month(ts.flatMap { t -> t.payments.map { it.toIn() } }, expensesOf(propertyId).map { ExpenseIn(it.date.date(), it.amount) }, month)
+    }
+
+    /** Live tenants whose rent has not changed for [months] months and who were not snoozed. */
+    fun increaseDue(propertyId: String?, day: LocalDate, months: Int, snoozed: Set<String>): List<TenancyView> =
+        live.filter { (propertyId == null || it.property.id == propertyId) && it.status == "ACTIVE" }
+            .filter { RentIncrease.isDue(it.lastRentChange, day, months) && it.increaseKey !in snoozed }
+            .sortedBy { it.lastRentChange }
 
     /** Tenants who left with money still owed (shown in Reports). */
     val pastWithDues: List<TenancyView> get() = tenancies.filter { it.isEnded && it.due > 0 }

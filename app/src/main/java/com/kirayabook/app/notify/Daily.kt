@@ -89,8 +89,10 @@ object Daily {
         val day = now.toLocalDate()
         if (prefs.getString("last", null) == day.toString()) return false
         c.repo.refresh(day)
-        val (count, total) = dueToday(c.repo.snapshot.first(), day)
+        val world = c.repo.snapshot.first()
+        val (count, total) = dueToday(world, day)
         if (count == 0) return false
+        val raise = if (s.increaseOn) world.increaseDue(null, day, s.increaseMonths, s.increaseSnoozed).size else 0
         val nm = NotificationManagerCompat.from(ctx)
         if (!nm.areNotificationsEnabled()) return false
         val l = ctx.localized(s.lang)
@@ -99,7 +101,8 @@ object Daily {
             .putExtra(EXTRA_OPEN, OPEN_REMINDERS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pi = PendingIntent.getActivity(ctx, 1, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val text = l.resources.getQuantityString(R.plurals.notif_due, count, count, Money.format(total))
+        val text = l.resources.getQuantityString(R.plurals.notif_due, count, count, Money.format(total)) +
+            if (raise > 0) "\n" + l.resources.getQuantityString(R.plurals.notif_increase, raise, raise) else ""
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(l.getString(R.string.notif_title))
@@ -122,6 +125,7 @@ object Daily {
 class ChargesWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         applicationContext.container.repo.refresh()
+        Widget.update(applicationContext)
         return Result.success()
     }
 }

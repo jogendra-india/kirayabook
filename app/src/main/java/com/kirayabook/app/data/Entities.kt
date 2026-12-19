@@ -1,5 +1,6 @@
 package com.kirayabook.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -38,6 +39,8 @@ data class PropertyEntity(
     val electricitySplit: String = "BY_DAYS",
     val readingDay: Int = 1,
     val archived: Boolean = false,
+    /** A shared meter for stairs, lights and the motor, split among everyone (version 1.1). */
+    @ColumnInfo(defaultValue = "0") val commonMeter: Boolean = false,
     val createdAt: Long = now(),
     val updatedAt: Long = now(),
     val deletedAt: Long? = null,
@@ -116,6 +119,8 @@ data class TenancyEntity(
      * (dates inclusive). Lets an electricity bill count a tenant who changed rooms mid-period.
      */
     val bedHistory: String? = null,
+    /** Rent cycle in months: 1 monthly, 3 quarterly, 6 half-yearly, 12 yearly. Rent stays per month. */
+    @ColumnInfo(defaultValue = "1") val cycleMonths: Int = 1,
 )
 
 /** One stretch of a tenancy on one bed; [end] is null while it goes on. */
@@ -284,3 +289,40 @@ data class MessageLogEntity(
     val updatedAt: Long = now(),
     val deletedAt: Long? = null,
 )
+
+/**
+ * A photo kept in app-private storage (files/photos), never the gallery: an ID or document photo
+ * (ownerType TENANT), a meter photo (READING) or a bill (EXPENSE).
+ */
+@Serializable
+@Entity(tableName = "photo", indices = [Index("ownerId")])
+data class PhotoEntity(
+    @PrimaryKey val id: String = newId(),
+    val ownerType: String,
+    val ownerId: String,
+    /** File name inside files/photos. */
+    val fileName: String,
+    val createdAt: Long = now(),
+    val updatedAt: Long = now(),
+    val deletedAt: Long? = null,
+)
+
+/** Money the owner spent on a property (version 1.1: expenses and profit). */
+@Serializable
+@Entity(tableName = "expense", indices = [Index("propertyId", "date")])
+data class ExpenseEntity(
+    @PrimaryKey val id: String = newId(),
+    val propertyId: String,
+    val date: String,
+    /** An ExpenseType name from the :rules module. */
+    val type: String,
+    val amount: Long,
+    val note: String = "",
+    val createdAt: Long = now(),
+    val updatedAt: Long = now(),
+    val deletedAt: Long? = null,
+)
+
+/** Readings of a property's common-area meter use this id in place of a room id. */
+fun commonMeterId(propertyId: String) = "common:$propertyId"
+fun isCommonMeter(roomId: String) = roomId.startsWith("common:")

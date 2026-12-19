@@ -20,6 +20,7 @@ import com.kirayabook.app.KirayaApp
 import com.kirayabook.app.MainActivity
 import com.kirayabook.app.data.IST
 import com.kirayabook.app.data.KirayaDb
+import com.kirayabook.app.data.ExpenseEntity
 import com.kirayabook.app.data.NewTenant
 import com.kirayabook.app.data.SettingsStore
 import com.kirayabook.rules.Numbering
@@ -126,6 +127,8 @@ class SmallScreenTest {
         val w = repo.load()
         val pay = repo.recordPayment(paid, w.tenancy(paid)!!.due, today, "UPI", "", "", "DUES", "KB")
         repo.recordPayment(due, 200_000, today, "CASH", "", "", "DUES", "KB")
+        repo.saveExpense(ExpenseEntity(propertyId = pid, date = today.toString(), type = "REPAIR", amount = 150_000, note = "Water tank cleaning and motor repair"))
+        repo.updateProperty(repo.load().property(pid)!!.copy(electricityMode = "METER", commonMeter = true))
         repo.refresh()
         val room = repo.load().tenancy(due)!!.room!!.id
         Ids(pid, due, paid, pay.id, room)
@@ -165,6 +168,7 @@ class SmallScreenTest {
                 "move_out" to { nav.home(0); nav.push(Screen.MoveOut(ids.dueTenant)) },
                 "reminders" to { nav.home(0); nav.push(Screen.Reminders(ids.pid)) },
                 "reports" to { nav.home(2); nav.push(Screen.Reports) },
+                "expenses" to { nav.home(2); nav.push(Screen.Expenses) },
                 "settings" to { nav.home(2); nav.push(Screen.Settings) },
                 "backup" to { nav.home(2); nav.push(Screen.Backup) },
                 "properties" to { nav.home(2); nav.push(Screen.Properties) },

@@ -47,6 +47,14 @@ data class Settings(
     val seenTips: Set<String> = emptySet(),
     val reminderEn: String = "",
     val reminderHi: String = "",
+    /** File names in files/photos for the receipt signature and logo; blank when not set. */
+    val signatureFile: String = "",
+    val logoFile: String = "",
+    /** Rent increase reminder (version 1.1): on by default, after 11 months without a change. */
+    val increaseOn: Boolean = true,
+    val increaseMonths: Int = 11,
+    /** "tenancyId:lastChangeDate" keys the owner said "Not now" to. */
+    val increaseSnoozed: Set<String> = emptySet(),
 ) {
     val isHindi: Boolean get() = lang == "hi"
     val hasUpi: Boolean get() = upiVpa.isNotBlank()
@@ -80,6 +88,11 @@ class SettingsStore(context: Context, private val store: DataStore<Preferences> 
         val seenTips = stringSetPreferencesKey("seen_tips")
         val reminderEn = stringPreferencesKey("reminder_en")
         val reminderHi = stringPreferencesKey("reminder_hi")
+        val signatureFile = stringPreferencesKey("signature_file")
+        val logoFile = stringPreferencesKey("logo_file")
+        val increaseOn = booleanPreferencesKey("increase_on")
+        val increaseMonths = intPreferencesKey("increase_months")
+        val increaseSnoozed = stringSetPreferencesKey("increase_snoozed")
     }
 
     val flow: Flow<Settings> = store.data.map { p ->
@@ -106,6 +119,11 @@ class SettingsStore(context: Context, private val store: DataStore<Preferences> 
             seenTips = p[K.seenTips] ?: emptySet(),
             reminderEn = p[K.reminderEn] ?: "",
             reminderHi = p[K.reminderHi] ?: "",
+            signatureFile = p[K.signatureFile] ?: "",
+            logoFile = p[K.logoFile] ?: "",
+            increaseOn = p[K.increaseOn] ?: true,
+            increaseMonths = p[K.increaseMonths] ?: 11,
+            increaseSnoozed = p[K.increaseSnoozed] ?: emptySet(),
         )
     }
 
@@ -130,6 +148,26 @@ class SettingsStore(context: Context, private val store: DataStore<Preferences> 
     suspend fun markCelebrated(key: String) = store.edit { it[K.celebrated] = (it[K.celebrated] ?: emptySet()) + key }
     suspend fun markTip(key: String) = store.edit { it[K.seenTips] = (it[K.seenTips] ?: emptySet()) + key }
     suspend fun setTemplates(en: String, hi: String) = store.edit { it[K.reminderEn] = en; it[K.reminderHi] = hi }
+
+    suspend fun setSignature(file: String) = store.edit { it[K.signatureFile] = file }
+    suspend fun setLogo(file: String) = store.edit { it[K.logoFile] = file }
+    suspend fun setIncrease(on: Boolean, months: Int) = store.edit { it[K.increaseOn] = on; it[K.increaseMonths] = months.coerceIn(6, 24) }
+    suspend fun snoozeIncrease(key: String) = store.edit { it[K.increaseSnoozed] = (it[K.increaseSnoozed] ?: emptySet()) + key }
+
+    fun ownerBackup(s: Settings) = OwnerBackup(
+        name = s.ownerName, phone = s.ownerPhone, address = s.ownerAddress, pan = s.pan, upiVpa = s.upiVpa,
+        upiPayee = s.upiPayee, receiptPrefix = s.receiptPrefix, reminderEn = s.reminderEn, reminderHi = s.reminderHi,
+        signatureFile = s.signatureFile, logoFile = s.logoFile,
+    )
+
+    /** Restore: the owner profile from a backup replaces what is on this phone (blank values are kept out). */
+    suspend fun restoreOwner(o: OwnerBackup) = store.edit {
+        it[K.ownerName] = o.name; it[K.ownerPhone] = o.phone; it[K.ownerAddress] = o.address; it[K.pan] = o.pan
+        it[K.upiVpa] = o.upiVpa; it[K.upiPayee] = o.upiPayee; it[K.upiAsked] = true
+        it[K.receiptPrefix] = o.receiptPrefix.ifBlank { "KB" }
+        it[K.reminderEn] = o.reminderEn; it[K.reminderHi] = o.reminderHi
+        it[K.signatureFile] = o.signatureFile; it[K.logoFile] = o.logoFile
+    }
 
     /** "Delete all data" keeps only the language, so the next screen is still readable. */
     suspend fun clearKeepLanguage() = store.edit {

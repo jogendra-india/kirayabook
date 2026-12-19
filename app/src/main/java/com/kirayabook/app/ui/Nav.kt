@@ -16,6 +16,7 @@ sealed class Screen {
     data class Reminders(val propertyId: String?) : Screen()
     data class Receipt(val tenancyId: String, val paymentId: String) : Screen()
     data object Reports : Screen()
+    data object Expenses : Screen()
     data object Settings : Screen()
     data object Backup : Screen()
     data object Properties : Screen()

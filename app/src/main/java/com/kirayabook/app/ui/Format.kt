@@ -79,3 +79,11 @@ fun initials(name: String): String =
 fun parseAmount(text: String): Long? = Money.parseRupees(text)
 
 fun amountText(paise: Long): String = if (paise <= 0) "" else (paise / 100).toString()
+
+/** The stored electricity note ("Common area · 42 units") in the app's language. */
+fun electricityNote(ctx: android.content.Context, note: String): String =
+    note.replace(com.kirayabook.app.data.Repository.COMMON_AREA, ctx.getString(R.string.common_area))
+        .replace(Regex("(\\d) units$"), "$1 " + ctx.getString(R.string.units_word))
+
+@Composable
+fun electricityNote(note: String): String = electricityNote(androidx.compose.ui.platform.LocalContext.current, note)

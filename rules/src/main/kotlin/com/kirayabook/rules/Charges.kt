@@ -31,8 +31,10 @@ data class TenancyTerms(
     val firstMonthAmount: Long? = null,
     val rates: List<RateChange>,
     val recurring: List<Recurring> = emptyList(),
-    /** Electricity in FIXED mode: this amount is added with each rent period. */
+    /** Electricity in FIXED mode: this amount is added with each month of rent. */
     val fixedElectricity: Long? = null,
+    /** Rent cycle in months: 1 monthly, 3 quarterly, 6 half-yearly, 12 yearly. Rates stay per month. */
+    val everyMonths: Int = 1,
 )
 
 data class NewCharge(
@@ -87,7 +89,7 @@ object ChargeGenerator {
 
     fun generate(t: TenancyTerms, today: LocalDate, existingKeys: Set<String>): List<NewCharge> {
         val out = ArrayList<NewCharge>()
-        val periods = PeriodCalculator.periodsUpTo(t.moveIn, t.mode, t.dueDay, today, t.endDate)
+        val periods = PeriodCalculator.periodsUpTo(t.moveIn, t.mode, t.dueDay, today, t.endDate, t.everyMonths)
         periods.forEachIndexed { k, p ->
             if (t.chargeFrom != null && p.start < t.chargeFrom) return@forEachIndexed
             val rent = RentRates.rateFor(t.rates, p.start)
@@ -97,7 +99,7 @@ object ChargeGenerator {
                     k == 0 && t.firstMonthAmount != null -> t.firstMonthAmount
                     k == 0 && ProRata.firstMonthIsPart(t.mode, t.moveIn) && !t.firstMonthFull ->
                         ProRata.firstMonthFixed(rent, t.moveIn)
-                    else -> rent
+                    else -> rent * p.months
                 }
                 out.add(NewCharge(ChargeType.RENT, amount, p.start, p.end, p.due, rk))
             }
@@ -105,12 +107,12 @@ object ChargeGenerator {
                 val active = r.start <= p.end && (r.end == null || r.end >= p.start)
                 val key = recurringKey(r.id, p.start)
                 if (active && key !in existingKeys) {
-                    out.add(NewCharge(r.type, r.amount, p.start, p.end, p.due, key, r.note))
+                    out.add(NewCharge(r.type, r.amount * p.months, p.start, p.end, p.due, key, r.note))
                 }
             }
             t.fixedElectricity?.takeIf { it > 0 }?.let { amt ->
                 val key = fixedElecKey(t.id, p.start)
-                if (key !in existingKeys) out.add(NewCharge(ChargeType.ELECTRICITY, amt, p.start, p.end, p.due, key))
+                if (key !in existingKeys) out.add(NewCharge(ChargeType.ELECTRICITY, amt * p.months, p.start, p.end, p.due, key))
             }
         }
         return out

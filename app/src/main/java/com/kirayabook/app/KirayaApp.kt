@@ -8,12 +8,15 @@ import com.kirayabook.app.data.Settings
 import com.kirayabook.app.data.SettingsStore
 import com.kirayabook.app.data.World
 import com.kirayabook.app.notify.Daily
+import com.kirayabook.app.notify.Widget
 import com.kirayabook.app.ui.Nav
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -42,6 +45,7 @@ open class KirayaApp : Application() {
     protected open fun createContainer(): AppContainer = AppContainer(this)
     protected open val runsBackgroundWork: Boolean = true
 
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
         container = createContainer()
@@ -50,6 +54,10 @@ open class KirayaApp : Application() {
             Daily.createChannel(this@KirayaApp, s.lang)
             Daily.schedule(this@KirayaApp, s.notifyMinutes)
             container.repo.refresh()
+        }
+        // Keep the home screen widget in step with the data.
+        if (runsBackgroundWork) container.scope.launch {
+            container.world.filterNotNull().debounce(1500).collect { Widget.update(this@KirayaApp) }
         }
     }
 }

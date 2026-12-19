@@ -51,8 +51,8 @@ object MoveOutPlanner {
         shortfall: Long,
         deductions: List<Deduction>,
     ): SettlementPlan {
-        val last = PeriodCalculator.periodContaining(t.startDate, t.cycle, t.tenancy.dueDay, leaving)
-        val rent = t.rentOn(last.start)
+        val last = PeriodCalculator.periodContaining(t.startDate, t.cycle, t.tenancy.dueDay, leaving, t.cycleMonths)
+        val rent = t.rentOn(last.start) * last.months
         val lastKey = ChargeGenerator.rentKey(t.id, last.start)
         val existing = t.charges.firstOrNull { it.sourceKey == lastKey }
         // A full last period keeps the charge as it is (the first period may already be pro-rata).
