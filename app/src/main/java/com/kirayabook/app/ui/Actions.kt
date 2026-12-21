@@ -96,7 +96,8 @@ object Actions {
         val qr = upiLink(t, s, t.due)?.let { link ->
             runCatching { withContext(Dispatchers.IO) { qrCard(ctx, t, s, link) } }.getOrNull()
         }
-        val ch = Share.sendText(ctx, phone, reminderText(t, s, hindi), qr) ?: return false
+        val text = reminderText(t, s, hindi)
+        val ch = (if (qr != null) Share.sendImage(ctx, phone, text, qr) else Share.sendText(ctx, phone, text)) ?: return false
         ctx.container.repo.logMessage(t.id, "REMINDER", ch.name)
         return true
     }
