@@ -1,6 +1,7 @@
 package com.kirayabook.app.share
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -47,20 +48,19 @@ object Share {
     private fun whatsAppPackage(ctx: Context): String? = listOf(WHATSAPP, WHATSAPP_BUSINESS).firstOrNull { installed(ctx, it) }
 
     /**
-     * Opens a chat with [phone] and [text] ready, with [image] attached when given (the UPI QR).
-     * WhatsApp first, as a plain share into that chat, so the text arrives exactly as written
-     * (a wa.me link is only the fallback). SMS when WhatsApp is missing. Returns the channel used,
-     * or null when nothing could open.
+     * Opens a chat with [phone] and [text] ready. WhatsApp first, as a plain share into that chat,
+     * so the text arrives exactly as written (a wa.me link is only the fallback). SMS when WhatsApp
+     * is missing. Returns the channel used, or null when nothing could open.
+     *
+     * Text only: a picture (the UPI QR) goes through [sendImage], whose fallbacks keep the picture.
      */
-    fun sendText(ctx: Context, phone: String, text: String, image: File? = null): Channel? {
+    fun sendText(ctx: Context, phone: String, text: String): Channel? {
         val ten = Phone.tenDigits(phone)
         val pkg = whatsAppPackage(ctx)
         if (ten != null && pkg != null) {
-            val send = Intent(Intent.ACTION_SEND).setPackage(pkg).putExtra("jid", jid(ten)).putExtra(Intent.EXTRA_TEXT, text)
+            val send = Intent(Intent.ACTION_SEND).setPackage(pkg).setType("text/plain")
+                .putExtra("jid", jid(ten)).putExtra(Intent.EXTRA_TEXT, text)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (image != null) {
-                send.setType("image/png").putExtra(Intent.EXTRA_STREAM, uriFor(ctx, image)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } else send.setType("text/plain")
             if (tryStart(ctx, send)) return Channel.WHATSAPP
             val link = Phone.whatsAppLink(ten, text)!!
             if (tryStart(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) return Channel.WHATSAPP
@@ -73,6 +73,15 @@ object Share {
         }
         return if (shareText(ctx, text)) Channel.SHARE else null
     }
+
+    /**
+     * Sends the PNG [image] with [text] as its caption: straight into [phone]'s WhatsApp chat
+     * when the number is known, else WhatsApp's own chat picker, else the share sheet. Every
+     * step carries the picture; none falls back to a text-only share, a wa.me link or SMS,
+     * which cannot carry it.
+     */
+    fun sendImage(ctx: Context, phone: String, text: String, image: File): Channel? =
+        shareFile(ctx, image, "image/png", text, toWhatsApp = true, phone = phone)
 
     fun sendSms(ctx: Context, phone: String, text: String): Boolean {
         val ten = Phone.tenDigits(phone) ?: return false
@@ -98,11 +107,12 @@ object Share {
             .putExtra(Intent.EXTRA_STREAM, uri)
             .putExtra(Intent.EXTRA_TEXT, text)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        base.clipData = ClipData.newRawUri(file.name, uri)
         if (toWhatsApp) {
             whatsAppPackage(ctx)?.let { pkg ->
-                val direct = Intent(base).setPackage(pkg)
-                phone?.let { Phone.tenDigits(it) }?.let { direct.putExtra("jid", jid(it)) }
-                if (tryStart(ctx, direct)) return Channel.WHATSAPP
+                val ten = phone?.let { Phone.tenDigits(it) }
+                if (ten != null && tryStart(ctx, Intent(base).setPackage(pkg).putExtra("jid", jid(ten)))) return Channel.WHATSAPP
+                if (tryStart(ctx, Intent(base).setPackage(pkg))) return Channel.WHATSAPP
             }
         }
         val chooser = Intent.createChooser(base, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
